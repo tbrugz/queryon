@@ -21,7 +21,8 @@
 var places, catData, seriesData;
 var gmapsPlaces = {};
 var map;
-var mapCenter = [-16, -48]; //XXX get from maps.json
+var mapCenter = [-16, -48];
+var defaultZoom = 5;
 var mapsData = {}; //loaded from maps.json
 //var baseurl = '../q';
 
@@ -36,11 +37,11 @@ function loadNakedMap(map_canvas_id, mapUrl) {
 			//XXX search all features of Polygon type?
 			data = JSON.parse(data);
 			places = data.features;
-			var mymap = loadNakedMapCallback(map_canvas_id);
+			loadNakedMapCallback(map_canvas_id);
 			//if(okNumber==3) { doIt(); }
 
 			//http://stackoverflow.com/questions/11029948/enabling-event-propogation-effectively-in-google-maps-api-v3
-			//addMapMouseListeners(mymap, document.getElementById('position'));
+			//addMapMouseListeners(map, document.getElementById('position'));
 		},
 		error: function() { alert("error Places ["+mapUrl+"]"); }
 	});
@@ -60,11 +61,17 @@ function addMapMouseListeners(map, element) {
 }
 
 function updatePosition(event, element) {
-	element.innerHTML = (''+event.latLng.lat()).substr(0,8)+"; "+(''+event.latLng.lng()).substr(0,8);
+	element.textContent = (''+event.latLng.lat()).substring(0,8)+"; "+(''+event.latLng.lng()).substring(0,8);
 }
 
 function loadNakedMapCallback(map_canvas_id) {
-	var count = 0;
+	if(!map) {
+		var message = "Error loading map";
+		console.warn(message);
+		alert(message);
+		return null;
+	}
+
 	var countError = 0;
 	var box = new google.maps.LatLngBounds();
 	for(let idx in places) {
@@ -82,8 +89,10 @@ function loadNakedMapCallback(map_canvas_id) {
 			//console.log("id["+id+"]", thisplace);
 		}
 		//console.log(thisplace);
-		if(thisplace.geometry.type!="Polygon" && thisplace.geometry.type!="MultiPolygon") {
-			console.log(thisplace.geometry.type+" type not understood [id = "+id+" / "+thisplace.id+" ; name = "+thisplace.properties.name+"]");
+		if(!thisplace.geometry || (thisplace.geometry.type!="Polygon" && thisplace.geometry.type!="MultiPolygon")) {
+			var gtype = thisplace.geometry ? thisplace.geometry.type : 'unknown';
+			var pname = thisplace.properties ? thisplace.properties.name : '';
+			console.log(gtype+" type not understood [id = "+id+" / "+thisplace.id+" ; name = "+pname+"]");
 			countError++;
 			continue;
 		}
@@ -131,17 +140,10 @@ function loadNakedMapCallback(map_canvas_id) {
 		}
 		theplace.setMap(map);
 		gmapsPlaces[theplace.id] = theplace;
-		count++;
-		//if(count>10) { break; }
 	}
 
-	if(map) {
+	if(!box.isEmpty()) {
 		map.fitBounds(box);
-	}
-	else {
-		var message = "Error loading map";
-		console.warn(message);
-		alert(message);
 	}
 
 	if(countError>0) {
@@ -272,13 +274,10 @@ function resetMapData() {
 
 	for(var id in gmapsPlaces) {
 		var placemark = gmapsPlaces[id];
-		placemark.fillColor = DEFAULT_FILL_COLOR;
-		placemark.setMap(null);
-		placemark.setMap(map); //atualiza placemark no mapa - 'null' retira elemento do mapa
+		setPlacemarkFillColor(placemark, DEFAULT_FILL_COLOR, map);
+		clearPlacemarkClickHandler(placemark);
 		placemark.catId = null;
 		placemark.description = null;
-		//TODO: removeListener
-		//google.maps.event.removeListener(placemark.listener);
 	}
 
 	//console.log('reset');
@@ -404,16 +403,31 @@ function loadDataCategoricalSeries() {
 	return skeys;
 }
 
+function getConfiguredMapCenter() {
+	if(Array.isArray(mapsData.mapcenter) && mapsData.mapcenter.length === 2) {
+		return mapsData.mapcenter;
+	}
+	return mapCenter;
+}
+
+function getConfiguredMapZoom() {
+	if(typeof mapsData.zoom === 'number' && !isNaN(mapsData.zoom)) {
+		return mapsData.zoom;
+	}
+	return defaultZoom;
+}
+
 function loadGoogleMapsDefaultOnInit() {
 	console.log('loadGoogleMapsDefaultOnInit');
 	loadGoogleMaps('map_canvas');
 }
 
 function loadGoogleMaps(map_canvas_id) {
+	var center = getConfiguredMapCenter();
 	var myOptions = {
-			zoom: 5,
+			zoom: getConfiguredMapZoom(),
 			//TODOne: posicionamento automatico... ?
-			position: new google.maps.LatLng(mapCenter[0], mapCenter[1]),
+			position: new google.maps.LatLng(center[0], center[1]),
 			mapTypeId: google.maps.MapTypeId.ROADMAP
 		};
 
@@ -449,16 +463,32 @@ function addDataSeriesDialog() {
 }
 
 function addElement2Select(select, element) {
+	var opt = document.createElement('option');
 	if(element.div) {
-		select.innerHTML += "<option disabled>"+element.div+"</option>\n";
+		opt.disabled = true;
+		opt.textContent = element.div;
 	}
 	else {
 		//console.log('element', element);
-		select.innerHTML += "<option value='"+element.value+"'"+(element['default']?" selected":"")+
-			" parameterCount='"+element.parameterCount+"' columnNames='"+element.columnNames+"'"+
-			"columnTypes='"+element.columnTypes+"'"+
-			"remarks='"+element.remarks+"'>"+element.name+"</option>\n";
+		opt.value = element.value;
+		if(element['default']) {
+			opt.selected = true;
+		}
+		if(element.parameterCount !== undefined) {
+			opt.setAttribute('parameterCount', element.parameterCount);
+		}
+		if(element.columnNames !== undefined) {
+			opt.setAttribute('columnNames', element.columnNames);
+		}
+		if(element.columnTypes !== undefined) {
+			opt.setAttribute('columnTypes', element.columnTypes);
+		}
+		if(element.remarks !== undefined) {
+			opt.setAttribute('remarks', element.remarks);
+		}
+		opt.textContent = element.name;
 	}
+	select.appendChild(opt);
 }
 
 function removeElement(elem) {
@@ -626,6 +656,7 @@ function loadMap() {
 }
 
 function resetMap() {
+	resetMapData();
 	loadGoogleMaps('map_canvas');
 	gmapsPlaces = {};
 	document.getElementById('btn-loaddata').disabled = true;
@@ -682,7 +713,7 @@ qonAjax({
 		mapsData = JSON.parse(data);
 		//console.log('loaded maps.json', mapsData);
 		loadGmapsJs(mapsData);
-		var sources = mapsData.maps;
+		var sources = mapsData.maps || [];
 		//console.log('sources', sources,'mapsData.showOptionsIfUnique',mapsData.showOptionsIfUnique);
 		var select = document.getElementById('mapUrl');
 
@@ -691,6 +722,7 @@ qonAjax({
 				{
 					"value": sources[i].url,
 					"name": sources[i].name,
+					"default": sources[i]['default'],
 				});
 		}
 		if(! mapsData.geomIdColumns) {
@@ -770,7 +802,7 @@ function onLoadUpdateUiComponents() {
 	var hash = getLocationHash();
 	if(hash.length<2) { return }
 	var idx = hash.indexOf('?');
-	if(idx<0) { idx = hash.lenght; }
+	if(idx<0) { idx = hash.length; }
 	var id = hash.substring(1, idx);
 	var partz = id.split('/');
 	if(! partz[0]) { return; }
