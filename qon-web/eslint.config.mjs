@@ -173,16 +173,18 @@ export default [
 		},
 	},
 
-	// Map page globals (Google Maps, jscolor, map/js/mapproc*.js)
+	// Map page globals (Leaflet, Google Maps, jscolor, map/js/mapproc*.js)
 	{
 		files: ['src/main/webapp/map/**/*.html'],
 		languageOptions: {
 			globals: {
+				L: 'readonly',
 				google: 'readonly',
 				jscolor: 'readonly',
 				DEFAULT_FILL_COLOR: 'readonly',
 				applySeriesDataAndStyle: 'readonly',
 				changeColor: 'readonly',
+				clearPlacemarkClickHandler: 'readonly',
 				closeCatInfo: 'readonly',
 				distinctValuesArray: 'readonly',
 				genCategoriesFromLimits: 'readonly',
@@ -198,6 +200,7 @@ export default [
 				removeSeriesDataWhenPlacemarkNotFound: 'readonly',
 				rgbColor2kmlColor: 'readonly',
 				seriesValues: 'readonly',
+				setPlacemarkFillColor: 'readonly',
 			},
 		},
 	},

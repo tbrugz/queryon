@@ -85,6 +85,19 @@ fs.copyFileSync(path.resolve(here, 'node_modules/react/umd/react.production.min.
 fs.copyFileSync(path.resolve(here, 'node_modules/react-dom/umd/react-dom.production.min.js'), path.join(graphiqlOut, 'react-dom.production.min.js'));
 fs.copyFileSync(path.resolve(here, 'node_modules/graphiql/graphiql.min.css'), path.join(cssOutDir, 'graphiql.min.css'));
 
+// leaflet (prebuilt UMD + css + control/marker images, keeping relative images/ layout)
+const leafletSrc = path.resolve(here, 'node_modules/leaflet/dist');
+const leafletJsOut = path.join(outDir, 'leaflet');
+const leafletCssOut = path.join(cssOutDir, 'leaflet');
+fs.mkdirSync(leafletJsOut, { recursive: true });
+fs.copyFileSync(path.join(leafletSrc, 'leaflet.js'), path.join(leafletJsOut, 'leaflet.js'));
+fs.rmSync(leafletCssOut, { recursive: true, force: true });
+fs.mkdirSync(path.join(leafletCssOut, 'images'), { recursive: true });
+fs.copyFileSync(path.join(leafletSrc, 'leaflet.css'), path.join(leafletCssOut, 'leaflet.css'));
+for (const f of ['layers.png', 'layers-2x.png', 'marker-icon.png', 'marker-icon-2x.png', 'marker-shadow.png']) {
+  fs.copyFileSync(path.join(leafletSrc, 'images', f), path.join(leafletCssOut, 'images', f));
+}
+
 // swagger-ui (only the files used by index.html, copied from swagger-ui-dist)
 const swaggerSrc = path.resolve(here, 'node_modules/swagger-ui-dist');
 const swaggerOut = path.resolve(here, '../webapp/swagger-ui');

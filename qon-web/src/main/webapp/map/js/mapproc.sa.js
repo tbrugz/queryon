@@ -347,6 +347,69 @@ function procStylesFromCategoriesMultipleColors(cats, colors, valueLabel, isNume
 	//console.log(gmapsPlaces);
 }*/
 
+function isLeafletLayer(placemark) {
+	return Boolean(placemark && typeof placemark.setStyle === 'function');
+}
+
+function isGmapsLayer(placemark) {
+	return Boolean(placemark && typeof placemark.setOptions === 'function' && typeof placemark.setMap === 'function');
+}
+
+function setPlacemarkFillColor(placemark, fillColor, map) {
+	if(isLeafletLayer(placemark)) {
+		placemark.setStyle({
+			fillColor: fillColor,
+		});
+	}
+	else if(isGmapsLayer(placemark)) {
+		placemark.setOptions({
+			fillColor: fillColor,
+		});
+		//atualiza placemark no mapa - 'null' retira elemento do mapa
+		placemark.setMap(null);
+		placemark.setMap(map);
+	}
+}
+
+function setPlacemarkClickHandler(placemark, handler) {
+	if(isLeafletLayer(placemark)) {
+		placemark.off('click');
+		placemark.on('click', handler);
+	}
+	else if(isGmapsLayer(placemark) && typeof google !== 'undefined' && google.maps && google.maps.event) {
+		if(placemark.listener) {
+			google.maps.event.removeListener(placemark.listener);
+		}
+		placemark.listener = google.maps.event.addListener(placemark, 'click', handler);
+	}
+}
+
+function clearPlacemarkClickHandler(placemark) {
+	if(isLeafletLayer(placemark)) {
+		placemark.off('click');
+	}
+	else if(isGmapsLayer(placemark) && placemark.listener && typeof google !== 'undefined' && google.maps && google.maps.event) {
+		google.maps.event.removeListener(placemark.listener);
+		placemark.listener = null;
+	}
+}
+
+function getPlacesRegistry() {
+	if(typeof mapPlaces !== 'undefined') {
+		return mapPlaces;
+	}
+	if(typeof gmapsPlaces !== 'undefined') {
+		return gmapsPlaces;
+	}
+	return {};
+}
+
+function invalidateMapSize() {
+	if(typeof map !== 'undefined' && map && typeof map.invalidateSize === 'function') {
+		map.invalidateSize();
+	}
+}
+
 function applySeriesDataAndStyle(gPlaceMarks, seriesData, catData, map, isNumericData) {
 	var countOk = 0, countUndef = 0;
 	//console.log("applySeriesDataAndStyle:: isNumericData=",isNumericData,"seriesData[",Object.keys(seriesData.series).length,"]=",seriesData,"catData=",catData);
@@ -368,18 +431,14 @@ function applySeriesDataAndStyle(gPlaceMarks, seriesData, catData, map, isNumeri
 			+ (isNumeric(seriesData.series[id]) ? formatFloat(seriesData.series[id]) : seriesData.series[id])
 			+ (seriesData.measureUnit?' ' + seriesData.measureUnit:"");
 		
-		placemark.listener = google.maps.event.addListener(placemark, 'click', function(event) {
+		setPlacemarkClickHandler(placemark, function(event) {
 			//console.log('applySeriesDataAndStyle: click!', placemark, this);
 			showPlaceInfo(this.id, this.name, this.description, this.catId);
 		});
 		
 		if(placemark.catId==undefined || placemark.catId==null) {
 			//console.warn('undefined cat: ',id,' / ',placemark.name);
-			placemark.setOptions({
-				fillColor: ERROR_FILL_COLOR,
-			});
-			placemark.setMap(null);
-			placemark.setMap(map);
+			setPlacemarkFillColor(placemark, ERROR_FILL_COLOR, map);
 			countUndef++;
 			//TODO: option to remove element from map
 			continue;
@@ -388,17 +447,11 @@ function applySeriesDataAndStyle(gPlaceMarks, seriesData, catData, map, isNumeri
 		//set style & map
 		placemark.kmlColor = catData[placemark.catId].kmlcolor;
 		placemark.rgbColor = '#'+catData[placemark.catId].color;
-		placemark.setOptions({
-			fillColor: placemark.rgbColor,
-		});
+		setPlacemarkFillColor(placemark, placemark.rgbColor, map);
 		//placemark.fillColor = placemark.kmlColor.substring(6,8) + placemark.kmlColor.substring(4,6) + placemark.kmlColor.substring(2,4);
 		//TODO: add category in description
 		
 		//console.log('placemark-id: ',id,' cat: ',placemark.catId,' color: ',placemark.fillColor,' placemark: ', placemark, " map: "+map);
-		
-		//atualiza placemark no mapa - 'null' retira elemento do mapa
-		placemark.setMap(null);
-		placemark.setMap(map);
 		
 		countOk++;
 	}
@@ -444,7 +497,8 @@ function showCategoryInfo(id) {
 	document.getElementById('category_info_text').innerHTML = categ.getAttribute('description');
 	document.getElementById('category_info').style.display = 'block';
 	document.getElementById('map_canvas').style.bottom = 
-		"" + (parseInt(document.getElementById('category_info').style.height) + 0.4) + "em";
+		"" + (parseFloat(document.getElementById('category_info').style.height) + 0.4) + "em";
+	invalidateMapSize();
 	//mapcanvas.style.right = "" + (parseInt(container.style.width) + 0.3) + "em";
 	
 	//TODOne: remove old buttons!
@@ -471,40 +525,33 @@ function showCategoryInfo(id) {
 function closeCatInfo() {
 	document.getElementById('category_info').style.display='none';
 	document.getElementById('map_canvas').style.bottom = 0;
+	invalidateMapSize();
 	if(global_selectCatIdElements>0) {
 		selectFromAllCategories();
 	}
 }
 
 function selectFromCategory(selectCatId) {
-	//XXX: gmapsPlaces as parameter
 	//console.log('selectCatId: '+selectCatId);
+	var placesMap = getPlacesRegistry();
 	var countIn = 0, countOut = 0;
-	for(var id in gmapsPlaces) {
-		var placemark = gmapsPlaces[id];
+	for(var id in placesMap) {
+		var placemark = placesMap[id];
 		
 		if(placemark.catId==undefined) {
 			continue;
 		}
 		
 		if(placemark.catId==selectCatId) {
-			placemark.setOptions({
-				fillColor: placemark.rgbColor,
-			});
-			placemark.setMap(null);
-			placemark.setMap(map);
+			setPlacemarkFillColor(placemark, placemark.rgbColor, map);
 			countIn++;
 		}
 		else {
-			placemark.setOptions({
-				fillColor: DEFAULT_FILL_COLOR,
-			});
-			placemark.setMap(null);
-			placemark.setMap(map);
+			setPlacemarkFillColor(placemark, DEFAULT_FILL_COLOR, map);
 			countOut++;
 		}
 	}
-	//console.log('selectFromCategory.count: '+countIn+' / '+countOut+' // in+out = '+(countIn+countOut)+' / all = '+Object.keys(gmapsPlaces).length);
+	//console.log('selectFromCategory.count: '+countIn+' / '+countOut+' // in+out = '+(countIn+countOut)+' / all = '+Object.keys(placesMap).length);
 
 	var container = document.getElementById('category_info_button_container');
 	container.innerHTML = getCategoryInfoNavigation(selectCatId) +
@@ -514,21 +561,16 @@ function selectFromCategory(selectCatId) {
 }
 
 function selectFromAllCategories(oldSelectCatId) {
-	//XXX: gmapsPlaces as parameter
+	var placesMap = getPlacesRegistry();
 	var countIn = 0, countOut = 0;
-	for(var id in gmapsPlaces) {
-		var placemark = gmapsPlaces[id];
+	for(var id in placesMap) {
+		var placemark = placesMap[id];
 		
 		if(placemark.catId==undefined) {
 			continue;
 		}
 		
-		placemark.setOptions({
-			fillColor: placemark.rgbColor,
-		});
-
-		placemark.setMap(null);
-		placemark.setMap(map);
+		setPlacemarkFillColor(placemark, placemark.rgbColor, map);
 		countIn++;
 	}
 	//console.log('selectFromAllCategories.count: '+countIn);

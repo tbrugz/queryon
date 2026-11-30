@@ -23,6 +23,7 @@
     "diff": "^9.0.0",
     "font-awesome": "^4.7.0",
     "graphiql": "3.9.0",
+    "leaflet": "^1.9.4",
     "marked": "^18.2.1",
     "nvd3": "^1.8.6",
     "prismjs": "^1.30.0",

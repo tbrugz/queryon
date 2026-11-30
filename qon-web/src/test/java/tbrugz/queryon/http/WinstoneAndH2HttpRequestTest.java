@@ -1615,6 +1615,18 @@ public class WinstoneAndH2HttpRequestTest {
 	}
 
 	@Test
+	public void mapprocGeojsHtml() throws IOException {
+		String content = getContentFromUrl(qonUrl+"/map/mapproc-geojs.html");
+		Assert.assertFalse("mapproc-geojs.html should not load Google Maps API", content.contains("maps.googleapis.com"));
+		Assert.assertTrue("mapproc-geojs.html should load local leaflet js", content.contains("../js/vendor/leaflet/leaflet.js"));
+		Assert.assertTrue("mapproc-geojs.html should load local leaflet css", content.contains("../css/vendor/leaflet/leaflet.css"));
+		String js = getContentFromUrl(qonUrl+"/js/vendor/leaflet/leaflet.js");
+		Assert.assertTrue("leaflet.js should be served", js.contains("leaflet"));
+		String css = getContentFromUrl(qonUrl+"/css/vendor/leaflet/leaflet.css");
+		Assert.assertTrue("leaflet.css should be served", css.contains(".leaflet-container"));
+	}
+
+	@Test
 	public void swaggerGsonParse() throws IOException, ParserConfigurationException, SAXException {
 		String jsonStr = getContentFromUrl(qonUrl+"/swagger");
 		//System.out.println(jsonStr);

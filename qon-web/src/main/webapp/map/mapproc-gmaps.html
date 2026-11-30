@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>QOn + MapProc</title>
+<link rel="stylesheet" type="text/css" href="css/mapproc.css" />
+<link rel="stylesheet" type="text/css" href="css/qonmap.css" />
+<link rel="icon" type="image/png" href="../favicon.png" />
+<script src="../js/qon-base.js"></script>
+<script src="../js/queryon-b.js"></script>
+<script src="../js/qon-util.js"></script>
+<script src="js/mapproc.js"></script>
+<script src="js/mapproc.sa.js"></script>
+<script src="js/jscolor/jscolor.js"></script>
+<script>
+/*
+ * Mapproc project, see: https://github.com/tbrugz/mapproc
+ */
+//TODO: constants for map center position
+//TODOne: categorical values: values not found in dark gray (as with non-categorical...)
+//TODO: add filter!
+var places, catData, seriesData;
+var gmapsPlaces = {};
+var map;
+var mapCenter = [-16, -48]; //XXX get from maps.json
+var mapsData = {}; //loaded from maps.json
+//var baseurl = '../q';
+
+function loadNakedMap(map_canvas_id, mapUrl) {
+	//var dataPlaces = mapUrl;
+	console.log("loadNakedMap:: mapUrl=",mapUrl);
+	qonAjax({
+		url: mapUrl,
+		dataType: 'text',
+		success: function(data) {
+			//okNumber++;
+			//XXX search all features of Polygon type?
+			data = JSON.parse(data);
+			places = data.features;
+			var mymap = loadNakedMapCallback(map_canvas_id);
+			//if(okNumber==3) { doIt(); }
+
+			//http://stackoverflow.com/questions/11029948/enabling-event-propogation-effectively-in-google-maps-api-v3
+			//addMapMouseListeners(mymap, document.getElementById('position'));
+		},
+		error: function() { alert("error Places ["+mapUrl+"]"); }
+	});
+	//.error()
+}
+
+function addMapMouseListeners(map, element) {
+	google.maps.event.addListener(map, 'mousemove', function(event) {
+		updatePosition(event, element);
+	});
+	google.maps.event.addListener(map, 'mouseover', function(event) {
+		element.style.display = 'block';
+	});
+	google.maps.event.addListener(map, 'mouseout', function(event) {
+		element.style.display = 'none';
+	});
+}
+
+function updatePosition(event, element) {
+	element.innerHTML = (''+event.latLng.lat()).substr(0,8)+"; "+(''+event.latLng.lng()).substr(0,8);
+}
+
+function loadNakedMapCallback(map_canvas_id) {
+	var count = 0;
+	var countError = 0;
+	var box = new google.maps.LatLngBounds();
+	for(let idx in places) {
+		var thisplace = places[idx];
+		var id = idx;
+		if(thisplace.properties && thisplace.properties.id) {
+			//console.log("id["+id+"]: new id="+thisplace.properties.id);
+			id = thisplace.properties.id;
+		}
+		else if(thisplace.id) {
+			//console.log("id["+id+"]: new id="+thisplace.id);
+			id = thisplace.id;
+		}
+		else {
+			//console.log("id["+id+"]", thisplace);
+		}
+		//console.log(thisplace);
+		if(thisplace.geometry.type!="Polygon" && thisplace.geometry.type!="MultiPolygon") {
+			console.log(thisplace.geometry.type+" type not understood [id = "+id+" / "+thisplace.id+" ; name = "+thisplace.properties.name+"]");
+			countError++;
+			continue;
+		}
+
+		var polygon = new Array();
+		if(thisplace.geometry.type=="Polygon") {
+			for(let polyid in thisplace.geometry.coordinates) {
+				let coords = new Array();
+				for(let c in thisplace.geometry.coordinates[polyid]) {
+					let latlng = new google.maps.LatLng(thisplace.geometry.coordinates[polyid][c][1], thisplace.geometry.coordinates[polyid][c][0]);
+					coords.push( latlng );
+					box.extend( latlng );
+				}
+				polygon.push(coords);
+			}
+			//console.log(thisplace.geometry.type+" type [id = "+id+" / "+thisplace.id+" ; name = "+thisplace.properties.name+"] - ",polygon);
+		}
+		else if(thisplace.geometry.type=="MultiPolygon") {
+			for(let polyarr in thisplace.geometry.coordinates) {
+				for(let polyid in thisplace.geometry.coordinates[polyarr]) {
+					let coords = new Array();
+					for(let c in thisplace.geometry.coordinates[polyarr][polyid]) {
+						let latlng = new google.maps.LatLng(thisplace.geometry.coordinates[polyarr][polyid][c][1], thisplace.geometry.coordinates[polyarr][polyid][c][0]);
+						coords.push( latlng );
+						box.extend( latlng );
+					}
+					polygon.push(coords);
+				}
+			}
+			//console.log(thisplace.geometry.type+" type [id = "+id+" / "+thisplace.id+" ; name = "+thisplace.properties.name+"] - ",polygon);
+		}
+
+		var theplace = new google.maps.Polygon({
+			paths: polygon,
+			strokeColor: "#444444",
+			strokeOpacity: 0.8,
+			strokeWeight: 1,
+			fillColor: DEFAULT_FILL_COLOR,
+			fillOpacity: 0.7
+		});
+		theplace.id = id;
+		if(thisplace.properties) {
+			theplace.name = thisplace.properties.name;
+			theplace.description = thisplace.properties.description;
+		}
+		theplace.setMap(map);
+		gmapsPlaces[theplace.id] = theplace;
+		count++;
+		//if(count>10) { break; }
+	}
+
+	if(map) {
+		map.fitBounds(box);
+	}
+	else {
+		var message = "Error loading map";
+		console.warn(message);
+		alert(message);
+	}
+
+	if(countError>0) {
+		console.log(countError+" loading errors");
+	}
+
+	//console.log(box);
+	return map;
+}
+
+function loadData(dataUrl) {
+	//XXX: json with 2 columns: 1st is id, 2nd is value ;
+	//     1st colname is object-label ; 2nd is value_label - what about measure-unit?
+	//var dataUrl = document.getElementById('dataUrl').value;
+	console.log("loadData:: dataurl=",dataUrl);
+	btnActionStart('btn-loaddata');
+	qonAjax({ url: dataUrl,
+		dataType: 'text',
+		success: function(data) {
+			//okNumber++;
+			btnActionStop('btn-loaddata');
+			seriesData = null;
+			try {
+				//parse JSON series
+				var qonData = JSON.parse(data);
+				//TODO: create seriesData from qonData
+				var selc = document.getElementById('dataColumn');
+				var col = selc.options[selc.selectedIndex].value;
+				qonData = getQonData(qonData);
+				//console.log("col: ",col, qonData);
+				if(qonData.length>0) {
+					seriesData = transformQonData(qonData, col);
+					//console.log("seriesData: ",seriesData);
+				}
+				else {
+					alert("Series with no data");
+				}
+			}
+			catch(e) {
+				//try CSV parse
+				try {
+					seriesData = parseCSV(data, ";");
+					console.log("csv: seriesData=",seriesData);
+				}
+				catch(e) {
+					alert("error Series ["+dataUrl+"]: "+e);
+				}
+			}
+			if(seriesData) { loadDataCallback(); }
+			//if(okNumber==3) { doIt(); }
+		},
+		error: function() {
+			btnActionStop('btn-loaddata');
+			alert("error Series ["+dataUrl+"]");
+		}
+	});
+	//.error()
+}
+
+function parseCSV(csv, sep) {
+	var nl = /\r?\n/;
+	var lines = csv.split(nl);
+	if(!lines.length || lines.length <= 1) { throw "error parsing CSV"; }
+	var header = lines[0].split(sep);
+	var sdata = { objectLabel: normalize(header[0]), valueLabel: normalize(header[1]), valueType: "FLOAT", series: {} };
+	for(var i=1;i<lines.length;i++) {
+		var values = lines[i].split(sep);
+		if(lines[i].length>0 && (!values.length || values.length <= 1)) { throw "error parsing CSV line "+(i+1)+": "+lines[i]; }
+		sdata.series[values[0]] = values[1];
+	}
+	return sdata;
+}
+
+function normalize(value) {
+	return value.replace(/["']/g,"");
+}
+
+function createCatElements() {
+	//TODO: double-clickable cat elements (shows only elements from thar category) - .class for placemarks - only change clas style
+	//console.log(catData);
+	var ncats = Object.keys(catData).length;
+	//var divLimits = getLinearCategoriesLimits(0, 100, ncats);
+	var catheight = 100/ncats;
+	var container = document.getElementById('categories_canvas');
+	while (container.hasChildNodes()) {
+		container.removeChild(container.lastChild);
+	}
+	//console.log(ncats+" ; "+divLimits);
+	var catDataIndexes = [];
+	//var counter = ncats-1;
+	for(let id in catData) {
+		catDataIndexes.push(id);
+	}
+	catDataIndexes.reverse();
+	for(let idx in catDataIndexes) {
+	//for(var i=0; i<ncats; i++) {
+		let id = catDataIndexes[idx];
+		var cat = document.createElement('div');
+		cat.setAttribute('id', 'cat'+id);
+		cat.setAttribute('class', 'category');
+		cat.setAttribute('style', 'height: '+catheight+'%;');
+		cat.setAttribute('description', catData[id].description);
+		var catInt = document.createElement('div');
+		catInt.setAttribute('class', 'categoryInternal');
+		catInt.setAttribute('style', 'background-color: #'+catData[id].color+
+				'; height: 100%; width: 100%;'+
+				'color: #'+(hexColorIsDark(catData[id].color)?'ffffff':'000000')+';');
+
+		//catInt.setAttribute('onclick', 'showCategoryInfo("'+id+'", null, "'+catData[id].description+'")'); //catData[id].description
+		catInt.setAttribute('onclick', 'showCategoryInfo("'+id+'")');
+		if(ncats <= 25) {
+			catInt.innerHTML = '#'+id;
+			//XXX category text color should constrast with background (black/white)
+		}
+		//cat.setAttribute('onclick', 'showPlaceInfo(id, "'+catData[id].name+'", "'+catData[id].description+'")'); //catData[id].description
+		//cat.setAttribute('onclick', function() { showPlaceInfo(id, "", ""); }); //catData[id].description
+		//console.log(cat);
+		cat.appendChild(catInt);
+		container.appendChild(cat);
+	}
+	var mapcanvas = document.getElementById('map_canvas');
+	mapcanvas.style.right = "" + (parseInt(container.style.width) + 0.3) + "em";
+	container.style.display = 'block';
+}
+
+function resetMapData() {
+	document.getElementById('place_info').style.display='none';
+
+	for(var id in gmapsPlaces) {
+		var placemark = gmapsPlaces[id];
+		placemark.fillColor = DEFAULT_FILL_COLOR;
+		placemark.setMap(null);
+		placemark.setMap(map); //atualiza placemark no mapa - 'null' retira elemento do mapa
+		placemark.catId = null;
+		placemark.description = null;
+		//TODO: removeListener
+		//google.maps.event.removeListener(placemark.listener);
+	}
+
+	//console.log('reset');
+	var container = document.getElementById('categories_canvas');
+	container.style.display = 'none';
+	var mapcanvas = document.getElementById('map_canvas');
+	mapcanvas.style.right = 0;
+	var categoriesCounter = document.getElementById('categoriesCounter');
+	categoriesCounter.value = '';
+
+	document.getElementById('setColorsFromCats').disabled = true;
+
+	global_selectCatIdElements = 0;
+	closeCatInfo();
+}
+
+function getColorsArray() {
+	var colorFrom = document.getElementById('colorFrom').value;
+	var colorTo = document.getElementById('colorTo').value;
+	var colors = [colorFrom];
+	var xtracol = document.getElementById('xtraColorsContainer');
+	var colorElements = xtracol.querySelectorAll('input.color');
+	for(var i=colorElements.length-1;i>=0;i--) {
+		colors.push(rgbColor2kmlColor(colorElements[i].value));
+	}
+	colors.push(colorTo);
+	return colors;
+}
+
+function loadDataCallback() {
+	//console.log(seriesData.series);
+	//TODOne: remove (or not) data elements not present in map
+	var genCatLimitsFromExistingPlacemarks = document.getElementById('genCatLimitsFromExistingPlacemarks').checked;
+	//console.log('genCatLimitsFromExistingPlacemarks: '+genCatLimitsFromExistingPlacemarks)
+	if(genCatLimitsFromExistingPlacemarks) {
+		removeSeriesDataWhenPlacemarkNotFound(gmapsPlaces, seriesData);
+	}
+
+	var catLimits = null;
+	var isNumericData = true;
+	var isCategoricalDataChk = document.getElementById('isCategoricalData').checked;
+
+	if(isNumericArray(seriesData.series) && !isCategoricalDataChk) {
+	//if(isNumericArray(seriesData.series) || !isCategoricalDataChk) {
+		console.log('is numeric series!');
+		catLimits = loadDataNumericSeries(seriesData);
+	} else {
+		console.log('is NOT numeric series!');
+		catLimits = loadDataCategoricalSeries(seriesData);
+		isNumericData = false;
+		document.getElementById('isCategoricalData').checked = true;
+		document.getElementById('categoriesCounter').value = catLimits.length-1;
+		isCategoricalDataChanged();
+	}
+
+	console.log("catLimits=",catLimits);
+
+	var cats = genCategoriesFromLimits(catLimits);
+	catData = cats;
+
+	console.log('cats=', cats);
+
+	changeColor('colorFromRGB', 'colorFrom');changeColor('colorToRGB', 'colorTo');
+
+	var colors = getColorsArray();
+
+	//console.log('color: from='+colorFrom+'; to='+ colorTo+" ; all="+colors);
+	//procStylesFromCategories(cats, colorFrom, colorTo, seriesData.valueLabel);
+	procStylesFromCategoriesMultipleColors(cats, colors, seriesData.valueLabel, isNumericData);
+
+	//console.log("hex:: "+hexString(2)+"; "+hexString(9)+"; "+hexString(10)+"; "+hexString(11)+"; "+hexString(250)+"; "+hexString(255));
+
+	applySeriesDataAndStyle(gmapsPlaces, seriesData, cats, map, isNumericData);
+	//applySeriesData(gmapsPlaces, seriesData, cats);
+	//applyStyleColor(gmapsPlaces, cats);
+	createCatElements();
+
+	document.getElementById('setColorsFromCats').disabled = false;
+
+	closeCatInfo();
+	//TODO: option to select (show only) placemarks from given category
+	//TODO: remove placemark not found? nah... add all not found to 'unknown' category
+}
+
+function loadDataNumericSeries(seriesData) {
+	var numOfCategories = document.getElementById('numOfCategories').value;
+	var maxval = max(seriesData.series);
+	var minval = min(seriesData.series);
+	console.log('vals: min=',minval,' max=',maxval,' #cats= '+numOfCategories );
+	//TODO: log/linear/percentile cat limits
+	var catLimits;
+	var scaleType = document.getElementById('scaleType').value;
+	if(scaleType=='LINEAR') {
+		catLimits = getLinearCategoriesLimits(minval, maxval, numOfCategories);
+	}
+	else if(scaleType=='QUANTILE') {
+		catLimits = getQuantileCategoriesLimits(seriesValues(seriesData.series), numOfCategories);
+	}
+	else {
+		// LOG
+		catLimits = getLogCategoriesLimits(minval, maxval, numOfCategories);
+	}
+	return catLimits;
+}
+
+function loadDataCategoricalSeries() {
+	/* var shash = seriesHash(seriesData.series)
+	console.log('series hash:',shash);
+	var keys = Object.keys(shash);
+	var numOfCategories = keys.length;
+	var skeys = keys.sort(); // null becomes 'null' ?
+	console.log('series sorted keys:',skeys);
+	//skeys.push(skeys[skeys.length-1]);
+	skeys.push(null); */
+
+	var dvarr = distinctValuesArray(seriesData.series);
+	console.log('distinctValuesArray:',dvarr);
+	var numOfCategories = dvarr.length;
+	var skeys = dvarr.sort(); // null becomes 'null' ?
+	console.log('series sorted keys:',skeys);
+	skeys.push(null);
+
+	return skeys;
+}
+
+function loadGoogleMapsDefaultOnInit() {
+	console.log('loadGoogleMapsDefaultOnInit');
+	loadGoogleMaps('map_canvas');
+}
+
+function loadGoogleMaps(map_canvas_id) {
+	var myOptions = {
+			zoom: 5,
+			//TODOne: posicionamento automatico... ?
+			position: new google.maps.LatLng(mapCenter[0], mapCenter[1]),
+			mapTypeId: google.maps.MapTypeId.ROADMAP
+		};
+
+	map = new google.maps.Map(document.getElementById(map_canvas_id), myOptions);
+	map.setCenter(myOptions.position);
+}
+
+function addColorButton() {
+	/*<div id="xtraColorsContainer">
+	</div>
+	<input type="button" value="+" onclick="addColorButton" style="width: 2em;"><br/>
+	Color Min: <input type="text" class="color small" id="colorFromRGB" name="colorFromRGB" value="FFFF00" onchange="changeColor('colorFromRGB', 'colorFrom')"/> <input type="hidden" id="colorFrom" name="colorFrom"/><br/>*/
+	var cont = document.getElementById('xtraColorsContainer');
+	//console.log(cont);
+	var span = document.createElement('span');
+	span.setAttribute('style','display: inline-block');
+	span.innerHTML += 'Color: <input type="text" class="color small" onchange="onUiComponentChange()"/><input type="button" value="-" onclick="this.parentElement.parentElement.removeChild(this.parentElement);" class="symbol">';
+	cont.appendChild(span);
+	jscolor.bind();
+	updateFragment();
+}
+
+function addDataSeriesDialog() {
+	var div = document.createElement('div');
+	div.setAttribute('id','seriesDialog');
+	div.setAttribute('class','dialog');
+	div.innerHTML = "<div><label>Name: <input type='text' id='seriesName'/></label><br/>"
+		+"<label>URL: <input type='text' id='seriesUrl'/></label><br/>"
+		+"<input type='button' value='add' onclick='addElement2Select(document.getElementById(\"dataUrl\"),{\"name\":document.getElementById(\"seriesName\").value,\"url\":document.getElementById(\"seriesUrl\").value});document.getElementById(\"dataUrl\").value=document.getElementById(\"seriesUrl\").value;removeElement(this.parentElement.parentElement);'>"
+		+"<input type='button' value='cancel' onclick='removeElement(this.parentElement.parentElement);'></div>";
+	var cont = document.getElementsByTagName('body')[0];
+	cont.appendChild(div);
+}
+
+function addElement2Select(select, element) {
+	if(element.div) {
+		select.innerHTML += "<option disabled>"+element.div+"</option>\n";
+	}
+	else {
+		//console.log('element', element);
+		select.innerHTML += "<option value='"+element.value+"'"+(element['default']?" selected":"")+
+			" parameterCount='"+element.parameterCount+"' columnNames='"+element.columnNames+"'"+
+			"columnTypes='"+element.columnTypes+"'"+
+			"remarks='"+element.remarks+"'>"+element.name+"</option>\n";
+	}
+}
+
+function removeElement(elem) {
+	elem.parentElement.removeChild(elem);
+}
+
+/* -------------- queryon functions -------------- */
+
+function refreshDataUrlColumns() {
+	var sel = document.getElementById('dataUrl');
+	var selOption = sel.options[sel.selectedIndex];
+	if(! selOption) { return; }
+	var dataRemarks = document.getElementById('dataRemarks');
+
+	var remarks = selOption.getAttribute('remarks');
+	if(remarks) {
+		dataRemarks.style.display = 'block';
+		dataRemarks.innerHTML = remarks;
+	}
+	else {
+		dataRemarks.style.display = 'none';
+	}
+	setParameters('parameters', selOption.getAttribute('parameterCount'));
+
+	var collist = selOption.getAttribute('columnnames');
+	//console.log('collist', collist);
+	var cols = collist.split(",");
+	var coltypesStr = selOption.getAttribute('columntypes');
+	//console.log('coltypesStr', coltypesStr);
+	var coltypes = coltypesStr.split(",");
+
+	var selCols = document.getElementById('dataColumn');
+	selCols.innerHTML = '';
+	var selectedDefined = false;
+	for(var i=0;i<cols.length;i++) {
+		var cc = cols[i].trim();
+		var ct = coltypes[i].trim().toUpperCase();
+		if((cc.toUpperCase()=="GEOM_ID") && (!(mapsData.showGeomIdAsValueColumn)) ) {
+			console.log("not showing GEOM_ID:", cc, (cc.toUpperCase()=="GEOM_ID") && (!(mapsData.showGeomIdAsValueColumn)), mapsData.showGeomIdAsValueColumn );
+			continue;
+		}
+		if((cc.toUpperCase()!="GEOM_ID") && (numericSqlTypes.indexOf(ct)<0) && ( mapsData.showNonNumericColumnAsValueColumn === false) ) {
+			console.log("not showing non-numeric:", cc, (numericSqlTypes.indexOf(ct)<0) && (!(mapsData.showNonNumericColumnAsValueColumn)), mapsData.showNonNumericColumnAsValueColumn );
+			continue;
+		}
+
+		var selectedStr = "";
+		if( !selectedDefined) {
+			if( (! (cc.toUpperCase()=="GEOM_ID")) && (numericSqlTypes.indexOf(ct)>=0) ) {
+				selectedStr = " selected='true'";
+				selectedDefined = true;
+			}
+		}
+		//console.log(selectedDefined, selectedStr, cc, ct, cc.toUpperCase(), "GEOM_ID", (! (cc.toUpperCase()=="GEOM_ID")), numericSqlTypes.indexOf(ct), (numericSqlTypes.indexOf(ct)>=0) );
+		selCols.innerHTML += "<option value='"+cc+"'"+selectedStr+">"+cc+"</option>\n";
+	}
+}
+
+function transformQonData(qonData, column) {
+	// GEOM_ID, GEOM_NAME,
+	var data = {
+			"objectLabel": "GEOM_ID",
+			"valueLabel": column,
+			"valueType": "FLOAT",
+			"measureUnit": "",
+			"series": {
+			}
+		};
+
+	var geomIdKey = findArrayMatchUpper(Object.keys(qonData[0]), mapsData.geomIdColumns);
+	//var geomIdKey = "GEOM_ID";
+	//if(qonData[0]["geom_id"]) { geomIdKey = "geom_id"; }
+	//console.log("transformQonData", geomIdKey, Object.keys(qonData[0]));
+
+	var idhash = {}
+	var duplicates = 0;
+	var keysWithDuplicateValues = 0;
+	var nullKeys = 0;
+	
+	for(var i=0;i<qonData.length;i++) {
+		var id = qonData[i][geomIdKey];
+		if(id==null) {
+			nullKeys++;
+			continue;
+		}
+		data.series[id] = qonData[i][column];
+		
+		if(idhash[id]) {
+			//console.log("transformQonData: duplicate data key: ",id);
+			duplicates++;
+		}
+		idhash[id] = idhash[id] ? idhash[id] + 1 : 1;
+		if(idhash[id]==2) {
+			keysWithDuplicateValues++;
+		}
+	}
+	if(nullKeys>0) {
+		console.warn("transformQonData: null data keys: rowCount=", qonData.length, "nullKeys=", nullKeys);
+	}
+	if(duplicates>0) {
+		console.warn("transformQonData: duplicate data keys: rowCount=", qonData.length, "keysWithDuplicateValues=", keysWithDuplicateValues, "duplicateValues=", duplicates);
+	}
+	return data;
+}
+
+function dataColumnChanged() {
+	// XXX set isCategoricalData
+	updateFragment();
+}
+
+function qonLoadData() {
+	var baseurl = '../q';
+	//document.getElementById('dataUrl').value;
+	var selectId = 'dataUrl';
+	var select = document.getElementById(selectId);
+	if(! select.options[select.selectedIndex]) {
+		console.warn('select '+selectId+' has no options');
+		return;
+	}
+
+	var url = getQueryUrl(selectId, 'json', baseurl);
+	console.log('baseurl',baseurl,'url',url);
+	loadData(url);
+}
+
+function onDataUrlChange() {
+	refreshDataUrlColumns();
+	updateFragment();
+}
+
+function onParameterChange() {
+	updateFragment();
+}
+
+function onUiComponentChange() {
+	updateFragment();
+}
+
+/* function createCategoriesFromDataSeries() {
+	// XXX create categories from series data
+} */
+
+/* -------------- end queryon functions -------------- */
+
+function isCategoricalDataChanged() {
+	// XXX enable/disable "createCategoriesFromDataSeries"
+	if(document.getElementById('isCategoricalData').checked) {
+		document.getElementById('categoriesGenComp').style.display = 'none';
+		document.getElementById('categoriesCounterContainer').style.display = 'block';
+		//document.getElementById('shouldCreateCategoriesFromDataSeries').disabled = false;
+	}
+	else {
+		document.getElementById('categoriesGenComp').style.display = 'block';
+		document.getElementById('categoriesCounterContainer').style.display = 'none';
+		//document.getElementById('shouldCreateCategoriesFromDataSeries').disabled = false;
+	}
+	updateFragment();
+}
+
+function loadMap() {
+	var mapUrl = document.getElementById('mapUrl');
+	loadNakedMap('map_canvas', mapUrl.options[mapUrl.selectedIndex].value);
+	document.getElementById('btn-loaddata').disabled = false;
+	document.getElementById('btn-resetdata').disabled = false;
+}
+
+function resetMap() {
+	loadGoogleMaps('map_canvas');
+	gmapsPlaces = {};
+	document.getElementById('btn-loaddata').disabled = true;
+	document.getElementById('btn-resetdata').disabled = true;
+}
+
+function ajaxCallsOnLoadRelation() {
+qonAjax({
+	url: '../q/relation.json',
+	dataType: 'text',
+	success: function(data) {
+		var seriesData = JSON.parse(data);
+		var sources = getQonData(seriesData); //seriesData.relation;
+		//console.log('sources', sources, 'geomIdColumns', mapsData.geomIdColumns);
+		var select = document.getElementById('dataUrl');
+		var matches = 0;
+		for(var i=0;i<sources.length;i++) {
+			//if(sources[i].columnNames.toUpperCase().indexOf("GEOM_ID")>0) {
+			if(colsArrMatchAnyUpper(getScalarArrayFromValue(sources[i].columnNames), mapsData.geomIdColumns)) {
+				//console.log(">> match",i,sources[i].columnNames, mapsData.geomIdColumns);
+				var elname = (sources[i].schemaName?sources[i].schemaName+".":"")+sources[i].name;
+				addElement2Select(select,
+					{
+						"div": false,
+						"value": elname,
+						"url": "../q/"+elname+".json",
+						"name": elname,
+						"parameterCount": sources[i].parameterCount,
+						"columnNames": getScalarArrayFromValue(sources[i].columnNames).join(),
+						"columnTypes": getScalarArrayFromValue(sources[i].columnTypes).join(),
+						"remarks": sources[i].remarks ? sources[i].remarks.replace(/['"]/gi, "") : ''
+					}
+				);
+				matches++;
+			}
+		}
+		if(matches==0) {
+			console.warn("No matches found, match columns: "+mapsData.geomIdColumns);
+		}
+		refreshDataUrlColumns();
+		onLoadUpdateUiComponents();
+	},
+	error: function(xhr, textStatus, errorThrown) {
+		console.log('Error: relation.json', xhr, textStatus, errorThrown);
+	}
+});
+}
+
+function ajaxCallsOnLoad() {
+qonAjax({
+	url: 'maps.json',
+	dataType: 'text',
+	success: function(data) {
+		mapsData = JSON.parse(data);
+		//console.log('loaded maps.json', mapsData);
+		loadGmapsJs(mapsData);
+		var sources = mapsData.maps;
+		//console.log('sources', sources,'mapsData.showOptionsIfUnique',mapsData.showOptionsIfUnique);
+		var select = document.getElementById('mapUrl');
+
+		for(var i=0;i<sources.length;i++) {
+			addElement2Select(select,
+				{
+					"value": sources[i].url,
+					"name": sources[i].name,
+				});
+		}
+		if(! mapsData.geomIdColumns) {
+			mapsData.geomIdColumns = ["GEOM_ID"];
+		}
+		ajaxCallsOnLoadRelation();
+	},
+	error: function(xhr, textStatus, errorThrown) {
+		console.warn('Error: maps.json', xhr, textStatus, errorThrown);
+	}
+});
+}
+
+/*function colsMatchAnyUpper(cols, array) {
+	for(var j=0;j<array.length;j++) {
+		if( cols.toUpperCase().indexOf(array[j].toUpperCase())>=0 ) { return true; }
+	}
+	return false;
+}
+
+function upperArray(arr) {
+	return arr.map(function(x){ return x.toUpperCase() });
+}*/
+
+function colsArrMatchAnyUpper(cols, array) {
+	//var upCols = upperArray(cols);
+	var upCols = cols.map(function(x){ return x.toUpperCase() });
+	for(var j=0;j<array.length;j++) {
+		if( cols.indexOf(array[j].toUpperCase())>=0 ) { return true; }
+	}
+	return false;
+}
+
+function findArrayMatchUpper(array1, array2) {
+	for(var i=0;i<array1.length;i++) {
+		for(var j=0;j<array2.length;j++) {
+			if( array1[i].toUpperCase()==array2[j].toUpperCase() ) { return array1[i]; }
+		}
+	}
+	//console.warn("No matches: ", array1, array2);
+	return null;
+}
+
+function loadGmapsJs(mapsData) {
+	console.log('loadGmapsJs, key=',mapsData.gmapsKey);
+	var script = document.createElement('script');
+	var keyStr = mapsData.gmapsKey?'key='+mapsData.gmapsKey+'&':'';
+	script.src = '//maps.googleapis.com/maps/api/js?'+keyStr+'callback=loadGoogleMapsDefaultOnInit';
+	script.onload = function () {
+		if(mapsData.showOptionsIfUnique===false && mapsData.maps.length==1) {
+			document.getElementById('mapbox').style.display = 'none';
+			// http://stackoverflow.com/a/8678038/616413
+			google.maps.event.addListenerOnce(map, 'idle', function(){
+				//loaded fully
+				loadMap();
+			});
+		}
+	}
+	document.head.appendChild(script);
+}
+
+function updateFragment() { // updateState() ?
+	var state = byId('dataUrl').value + '/' + byId('dataColumn').value + getParameters(); // + "|";
+	var categorical = byId('isCategoricalData').checked;
+	state += "?iscategorical=" + categorical;
+	if(!categorical) {
+		state += "&cats="+byId('numOfCategories').value;
+		state += "&scale="+byId('scaleType').value;
+		state += "&normalize="+byId('genCatLimitsFromExistingPlacemarks').checked;
+	}
+	state += "&colors="+getColorsArray();
+	//console.log("updateFragment", state);
+	history.replaceState(null, null, "#"+state);
+}
+
+function onLoadUpdateUiComponents() {
+	var hash = getLocationHash();
+	if(hash.length<2) { return }
+	var idx = hash.indexOf('?');
+	if(idx<0) { idx = hash.lenght; }
+	var id = hash.substring(1, idx);
+	var partz = id.split('/');
+	if(! partz[0]) { return; }
+	byId('dataUrl').value = partz[0];
+	onDataUrlChange();
+	if(! partz[1]) { return; }
+	byId('dataColumn').value = partz[1];
+
+	// parameters...
+	var params = partz.slice(2);
+	setParametersValues(params);
+
+	var categorical = getParameterByName('iscategorical', hash)=='true';
+	byId('isCategoricalData').checked = categorical;
+	isCategoricalDataChanged();
+	if(!categorical) {
+		var cats = getParameterByName('cats', hash);
+		if(cats) { byId('numOfCategories').value = cats };
+		var scale = getParameterByName('scale', hash);
+		if(scale) { byId('scaleType').value = scale; }
+		byId('genCatLimitsFromExistingPlacemarks').checked = getParameterByName('normalize', hash)!='false';
+	}
+
+	// TODO colors...
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+	//alert("Ready!");
+	changeColor('colorFromRGB', 'colorFrom');
+	changeColor('colorToRGB', 'colorTo');
+	//loadGoogleMaps('map_canvas');
+	ajaxCallsOnLoad();
+}, false);
+
+</script>
+</head>
+<body>
+
+<div class="boxsmall logo">
+	<span id="logo">Q<span style="color: #ff8a47;">On</span> + MapProc<sup style="color: #fa0; font-size: 10pt;">beta!</sup></span>
+</div>
+
+<div id="form">
+
+<div class="boxsmall" id="mapbox">
+Map<span id="mapbox2">:
+<select name="mapUrl" id="mapUrl" style="width: 10em;">
+</select><br/></span>
+<input value="Load" type="button" style="width: auto;"
+	onclick="loadMap();">
+<input value="Reset" type="button" style="width: auto;"
+	onclick="resetMap();">
+</div>
+
+<form id="theform" action="proc/">
+
+<div class="boxsmall">
+Data:
+<select name="dataUrl" id="dataUrl" onchange="onDataUrlChange()" style="width: 10em;">
+</select>
+<div id="dataRemarks"></div>
+<span id="parameters"></span>
+
+<!-- TODO add parameters, add filters -->
+<!-- <input type="button" value="+" onclick="addDataSeriesDialog();" class="symbol"> --><br/>
+Column:
+<select name="dataColumn" id="dataColumn" onchange="dataColumnChanged()" style="width: 10em;">
+</select>
+<label>
+	<input type="checkbox" name="isCategoricalData" id="isCategoricalData" style="width:inherit;" onchange="isCategoricalDataChanged();"/>
+	Categorical Data?
+</label>
+</div>
+
+<div id="categoriesGenComp" class="boxsmall">
+<!-- <label>
+<input type="checkbox" name="shouldCreateCategoriesFromDataSeries" id="shouldCreateCategoriesFromDataSeries" style="width:inherit;" onchange="createCategoriesFromDataSeries()"/>
+Create categories from series' data?
+</label><br/>
+ -->
+#Cat:
+<select name="numOfCategories" id="numOfCategories" onchange="onUiComponentChange()">
+<option value="2">2</option>
+<option value="3">3</option>
+<option value="4">4</option>
+<option value="5" selected>5</option>
+<option value="6">6</option>
+<option value="7">7</option>
+<option value="8">8</option>
+<option value="9">9</option>
+<option value="10">10</option>
+<option value="12">12</option>
+<option value="15">15</option>
+<option value="20">20</option>
+<option value="25">25</option>
+</select><br/>
+Scale:
+<select name="scaleType" id="scaleType" onchange="onUiComponentChange()">
+	<option value="LINEAR">LINEAR</option>
+	<option value="LOG">LOG</option>
+	<option value="QUANTILE" selected>QUANTILE</option>
+</select><br/>
+<label>
+<input type="checkbox" class="smaller" name="genCatLimitsFromExistingPlacemarks" id="genCatLimitsFromExistingPlacemarks" value="1" checked onchange="onUiComponentChange()"/>
+Normalize Limits?
+</label>
+<br/>
+</div>
+
+<div id="categoriesCounterContainer" class="boxsmall" style="display: none;">
+#Cat:
+<input type="text" name="categoriesCounter" id="categoriesCounter" style="width: 5em" readonly disabled />
+</div>
+
+<div id="colorsContainer" class="boxsmall">
+Color Max: <input type="text" class="color small" id="colorToRGB" name="colorToRGB" value="FF0000" onchange="changeColor('colorToRGB', 'colorTo');onUiComponentChange()"/> <input type="hidden" id="colorTo" name="colorTo"/>
+<div id="xtraColorsContainer" style="display: inline;">
+</div>
+<input type="button" value="+" onclick="addColorButton()" class="symbol"><br/>
+Color Min: <input type="text" class="color small" id="colorFromRGB" name="colorFromRGB" value="FFFF00" onchange="changeColor('colorFromRGB', 'colorFrom');onUiComponentChange()"/> <input type="hidden" id="colorFrom" name="colorFrom"/><br/>
+<input type=button id="setColorsFromCats" style="font-size: 7pt;" class="small" value="Update" onclick="setColorsFromCategories();" title="update colors from categories" disabled/>
+<input type=button id="resetColors" style="font-size: 7pt;" class="small" value="Reset" onclick="resetColorsDiv('FF0000','FFFF00');" title="reset colors to initial value"/>
+</div>
+
+<!--
+Remove not found? <input type="checkbox" class="smaller" name="removeIfNotFound" value="1"/><br/ -->
+<div style="margin-left: 2px">
+
+<input type="button" id="btn-loaddata" value="Load Data" class="mainaction" onClick="qonLoadData();" disabled/><br/>
+<input type="button" id="btn-resetdata" value="Reset Data" class="medium" onClick="resetMapData();" disabled/><br/>
+
+</div>
+
+<!-- input type="button" value="Open in GMaps" class="medium" onClick="openInGoogleMaps('theform');"/><br/ -->
+<!--
+<input type="submit" value="Download" class="small"/><br/>
+ -->
+</form>
+
+</div>
+
+<div id="map_canvas" class="canvas" style="position: absolute; top: 0; bottom: 0; left: 16em; right: 0; border: 1px solid black;"></div>
+
+<div id="position" style=""></div>
+
+<div id="categories_canvas" class="canvas" style="position: absolute; top: 0; bottom: 0; width: 4em; right: 0; border: 1px solid black; z-index: 2; display: none;"></div>
+
+<div id="messages" style="position: absolute; bottom: 8px; left: 16.3em; border: 1px solid black; display: none;"></div>
+
+<div id="map_location" style="width: 800px; height: 60px; border: 1px solid black; background-color: #ddd; display: none;"></div>
+
+<div id="place_info" style="position: absolute; height: 11em; bottom: 4px; width: 15em; left: 4px; border: 1px solid black; display: none;">
+	<div id="place_info_close" style="float: right; top: 0px; right: 0px;"><span class="link" onclick="document.getElementById('place_info').style.display='none';">[x]</span></div>
+	<span class="label debug" id="placeIdLabel">id: </span><span id="placeId" class="placeInfo debug"></span>
+	<span class="label debug">cat: </span><span id="placeCat" class="placeInfo debug"></span><br/>
+	<span class="label" id="placeNameLabel">name: </span><div id="placeName" class="placeInfo"></div>
+	<span class="label">desc: <br/></span><div id="placeDesc" class="placeInfo"></div>
+</div>
+
+<div id="category_info" style="position: absolute; bottom: 0; height: 1.1em; left: 16em; right: 4.3em; border: 1px solid black; display: none;">
+	<div id="category_info_contents">
+		<div id="category_info_close" style="float: right; top: 0px; right: 0px;"><span class="link" onclick="closeCatInfo();">[x]</span></div>
+		<span>cat #</span><span id="category_info_id"></span>
+		<span id="category_info_button_container"></span>
+		<span> info: </span><span id="category_info_text"></span>
+	</div>
+</div>
+
+</body>
+</html>

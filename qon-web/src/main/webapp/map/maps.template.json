@@ -5,7 +5,18 @@
 "mapcenter": [-16, -48],
 "showOptionsIfUnique": false,
 "geomIdColumns": ["GEOM_ID"],
-"gmapsKey": "change it",
+"gmapsKey": "change it (if using google maps)",
+"tileLayers": [
+	{
+		"name": "OpenStreetMap",
+		"url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+		"options": {
+			"maxZoom": 19,
+			"attribution": "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
+		},
+		"default": true
+	}
+],
 "showGeomIdAsValueColumn": true,
 "showNonNumericColumnAsValueColumn": true
 }

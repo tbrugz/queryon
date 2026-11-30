@@ -2,9 +2,11 @@
 <html>
 <head>
 <title>QOn + MapProc</title>
+<link rel="stylesheet" type="text/css" href="../css/vendor/leaflet/leaflet.css" />
 <link rel="stylesheet" type="text/css" href="css/mapproc.css" />
 <link rel="stylesheet" type="text/css" href="css/qonmap.css" />
 <link rel="icon" type="image/png" href="../favicon.png" />
+<script src="../js/vendor/leaflet/leaflet.js"></script>
 <script src="../js/qon-base.js"></script>
 <script src="../js/queryon-b.js"></script>
 <script src="../js/qon-util.js"></script>
@@ -15,14 +17,28 @@
 /*
  * Mapproc project, see: https://github.com/tbrugz/mapproc
  */
-//TODO: constants for map center position
 //TODOne: categorical values: values not found in dark gray (as with non-categorical...)
 //TODO: add filter!
 var places, catData, seriesData;
-var gmapsPlaces = {};
+var mapPlaces = {};
 var map;
-var mapCenter = [-16, -48]; //XXX get from maps.json
+var placesLayerGroup = null;
+var baseLayers = {};
+var layerControl = null;
+var mapCenter = [-16, -48];
+var defaultZoom = 5;
 var mapsData = {}; //loaded from maps.json
+var layersOptions = null; //{ collapsed: false };
+var DEFAULT_TILE_LAYERS = [
+	{
+		name: 'OpenStreetMap',
+		url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+		options: {
+			maxZoom: 19,
+			attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+		}
+	}
+];
 //var baseurl = '../q';
 
 function loadNakedMap(map_canvas_id, mapUrl) {
@@ -36,11 +52,10 @@ function loadNakedMap(map_canvas_id, mapUrl) {
 			//XXX search all features of Polygon type?
 			data = JSON.parse(data);
 			places = data.features;
-			var mymap = loadNakedMapCallback(map_canvas_id);
+			loadNakedMapCallback(map_canvas_id, data);
 			//if(okNumber==3) { doIt(); }
 
-			//http://stackoverflow.com/questions/11029948/enabling-event-propogation-effectively-in-google-maps-api-v3
-			//addMapMouseListeners(mymap, document.getElementById('position'));
+			//addMapMouseListeners(map, document.getElementById('position'));
 		},
 		error: function() { alert("error Places ["+mapUrl+"]"); }
 	});
@@ -48,107 +63,83 @@ function loadNakedMap(map_canvas_id, mapUrl) {
 }
 
 function addMapMouseListeners(map, element) {
-	google.maps.event.addListener(map, 'mousemove', function(event) {
+	map.on('mousemove', function(event) {
 		updatePosition(event, element);
 	});
-	google.maps.event.addListener(map, 'mouseover', function(event) {
+	map.on('mouseover', function() {
 		element.style.display = 'block';
 	});
-	google.maps.event.addListener(map, 'mouseout', function(event) {
+	map.on('mouseout', function() {
 		element.style.display = 'none';
 	});
 }
 
 function updatePosition(event, element) {
-	element.innerHTML = (''+event.latLng.lat()).substr(0,8)+"; "+(''+event.latLng.lng()).substr(0,8);
+	element.textContent = (''+event.latlng.lat).substring(0,8)+"; "+(''+event.latlng.lng).substring(0,8);
 }
 
-function loadNakedMapCallback(map_canvas_id) {
-	var count = 0;
-	var countError = 0;
-	var box = new google.maps.LatLngBounds();
-	for(let idx in places) {
-		var thisplace = places[idx];
-		var id = idx;
-		if(thisplace.properties && thisplace.properties.id) {
-			//console.log("id["+id+"]: new id="+thisplace.properties.id);
-			id = thisplace.properties.id;
-		}
-		else if(thisplace.id) {
-			//console.log("id["+id+"]: new id="+thisplace.id);
-			id = thisplace.id;
-		}
-		else {
-			//console.log("id["+id+"]", thisplace);
-		}
-		//console.log(thisplace);
-		if(thisplace.geometry.type!="Polygon" && thisplace.geometry.type!="MultiPolygon") {
-			console.log(thisplace.geometry.type+" type not understood [id = "+id+" / "+thisplace.id+" ; name = "+thisplace.properties.name+"]");
-			countError++;
-			continue;
-		}
-
-		var polygon = new Array();
-		if(thisplace.geometry.type=="Polygon") {
-			for(let polyid in thisplace.geometry.coordinates) {
-				let coords = new Array();
-				for(let c in thisplace.geometry.coordinates[polyid]) {
-					let latlng = new google.maps.LatLng(thisplace.geometry.coordinates[polyid][c][1], thisplace.geometry.coordinates[polyid][c][0]);
-					coords.push( latlng );
-					box.extend( latlng );
-				}
-				polygon.push(coords);
-			}
-			//console.log(thisplace.geometry.type+" type [id = "+id+" / "+thisplace.id+" ; name = "+thisplace.properties.name+"] - ",polygon);
-		}
-		else if(thisplace.geometry.type=="MultiPolygon") {
-			for(let polyarr in thisplace.geometry.coordinates) {
-				for(let polyid in thisplace.geometry.coordinates[polyarr]) {
-					let coords = new Array();
-					for(let c in thisplace.geometry.coordinates[polyarr][polyid]) {
-						let latlng = new google.maps.LatLng(thisplace.geometry.coordinates[polyarr][polyid][c][1], thisplace.geometry.coordinates[polyarr][polyid][c][0]);
-						coords.push( latlng );
-						box.extend( latlng );
-					}
-					polygon.push(coords);
-				}
-			}
-			//console.log(thisplace.geometry.type+" type [id = "+id+" / "+thisplace.id+" ; name = "+thisplace.properties.name+"] - ",polygon);
-		}
-
-		var theplace = new google.maps.Polygon({
-			paths: polygon,
-			strokeColor: "#444444",
-			strokeOpacity: 0.8,
-			strokeWeight: 1,
-			fillColor: DEFAULT_FILL_COLOR,
-			fillOpacity: 0.7
-		});
-		theplace.id = id;
-		if(thisplace.properties) {
-			theplace.name = thisplace.properties.name;
-			theplace.description = thisplace.properties.description;
-		}
-		theplace.setMap(map);
-		gmapsPlaces[theplace.id] = theplace;
-		count++;
-		//if(count>10) { break; }
-	}
-
-	if(map) {
-		map.fitBounds(box);
-	}
-	else {
+function loadNakedMapCallback(map_canvas_id, geoJsonData) {
+	if(!map) {
 		var message = "Error loading map";
 		console.warn(message);
 		alert(message);
+		return null;
+	}
+
+	var countError = 0;
+	var features = (geoJsonData && geoJsonData.features) ? geoJsonData.features : [];
+	var geoJsonLayer = L.geoJSON(geoJsonData, {
+		filter: function(feature) {
+			if(!feature.geometry || (feature.geometry.type != "Polygon" && feature.geometry.type != "MultiPolygon")) {
+				var fid = (feature.properties && feature.properties.id) ? feature.properties.id : feature.id;
+				var fname = feature.properties ? feature.properties.name : '';
+				var gtype = feature.geometry ? feature.geometry.type : 'unknown';
+				console.log(gtype+" type not understood [id = "+fid+" / "+feature.id+" ; name = "+fname+"]");
+				countError++;
+				return false;
+			}
+			return true;
+		},
+		style: function() {
+			return {
+				color: "#444444",
+				opacity: 0.8,
+				weight: 1,
+				fillColor: DEFAULT_FILL_COLOR,
+				fillOpacity: 0.7
+			};
+		},
+		onEachFeature: function(feature, layer) {
+			var id = features.indexOf(feature);
+			if(feature.properties && feature.properties.id) {
+				id = feature.properties.id;
+			}
+			else if(feature.id) {
+				id = feature.id;
+			}
+			layer.id = id;
+			if(feature.properties) {
+				layer.name = feature.properties.name;
+				layer.description = feature.properties.description;
+			}
+			mapPlaces[layer.id] = layer;
+		}
+	});
+
+	if(!placesLayerGroup) {
+		placesLayerGroup = L.featureGroup().addTo(map);
+	}
+	placesLayerGroup.addLayer(geoJsonLayer);
+
+	var bounds = placesLayerGroup.getBounds();
+	if(bounds.isValid()) {
+		map.fitBounds(bounds);
 	}
 
 	if(countError>0) {
 		console.log(countError+" loading errors");
 	}
 
-	//console.log(box);
 	return map;
 }
 
@@ -265,20 +256,18 @@ function createCatElements() {
 	var mapcanvas = document.getElementById('map_canvas');
 	mapcanvas.style.right = "" + (parseInt(container.style.width) + 0.3) + "em";
 	container.style.display = 'block';
+	if(map) { map.invalidateSize(); }
 }
 
 function resetMapData() {
 	document.getElementById('place_info').style.display='none';
 
-	for(var id in gmapsPlaces) {
-		var placemark = gmapsPlaces[id];
-		placemark.fillColor = DEFAULT_FILL_COLOR;
-		placemark.setMap(null);
-		placemark.setMap(map); //atualiza placemark no mapa - 'null' retira elemento do mapa
+	for(var id in mapPlaces) {
+		var placemark = mapPlaces[id];
+		setPlacemarkFillColor(placemark, DEFAULT_FILL_COLOR, map);
+		clearPlacemarkClickHandler(placemark);
 		placemark.catId = null;
 		placemark.description = null;
-		//TODO: removeListener
-		//google.maps.event.removeListener(placemark.listener);
 	}
 
 	//console.log('reset');
@@ -286,6 +275,7 @@ function resetMapData() {
 	container.style.display = 'none';
 	var mapcanvas = document.getElementById('map_canvas');
 	mapcanvas.style.right = 0;
+	if(map) { map.invalidateSize(); }
 	var categoriesCounter = document.getElementById('categoriesCounter');
 	categoriesCounter.value = '';
 
@@ -314,7 +304,7 @@ function loadDataCallback() {
 	var genCatLimitsFromExistingPlacemarks = document.getElementById('genCatLimitsFromExistingPlacemarks').checked;
 	//console.log('genCatLimitsFromExistingPlacemarks: '+genCatLimitsFromExistingPlacemarks)
 	if(genCatLimitsFromExistingPlacemarks) {
-		removeSeriesDataWhenPlacemarkNotFound(gmapsPlaces, seriesData);
+		removeSeriesDataWhenPlacemarkNotFound(mapPlaces, seriesData);
 	}
 
 	var catLimits = null;
@@ -351,9 +341,9 @@ function loadDataCallback() {
 
 	//console.log("hex:: "+hexString(2)+"; "+hexString(9)+"; "+hexString(10)+"; "+hexString(11)+"; "+hexString(250)+"; "+hexString(255));
 
-	applySeriesDataAndStyle(gmapsPlaces, seriesData, cats, map, isNumericData);
-	//applySeriesData(gmapsPlaces, seriesData, cats);
-	//applyStyleColor(gmapsPlaces, cats);
+	applySeriesDataAndStyle(mapPlaces, seriesData, cats, map, isNumericData);
+	//applySeriesData(mapPlaces, seriesData, cats);
+	//applyStyleColor(mapPlaces, cats);
 	createCatElements();
 
 	document.getElementById('setColorsFromCats').disabled = false;
@@ -404,21 +394,93 @@ function loadDataCategoricalSeries() {
 	return skeys;
 }
 
-function loadGoogleMapsDefaultOnInit() {
-	console.log('loadGoogleMapsDefaultOnInit');
-	loadGoogleMaps('map_canvas');
+function getConfiguredMapCenter() {
+	if(Array.isArray(mapsData.mapcenter) && mapsData.mapcenter.length === 2) {
+		return mapsData.mapcenter;
+	}
+	return mapCenter;
 }
 
-function loadGoogleMaps(map_canvas_id) {
-	var myOptions = {
-			zoom: 5,
-			//TODOne: posicionamento automatico... ?
-			position: new google.maps.LatLng(mapCenter[0], mapCenter[1]),
-			mapTypeId: google.maps.MapTypeId.ROADMAP
-		};
+function getConfiguredMapZoom() {
+	if(typeof mapsData.zoom === 'number' && !isNaN(mapsData.zoom)) {
+		return mapsData.zoom;
+	}
+	return defaultZoom;
+}
 
-	map = new google.maps.Map(document.getElementById(map_canvas_id), myOptions);
-	map.setCenter(myOptions.position);
+function registerMapBaseLayer(name, layer, setActive) {
+	baseLayers[name] = layer;
+	if(layerControl) {
+		layerControl.addBaseLayer(layer, name);
+	}
+	if(setActive && map) {
+		for(var key in baseLayers) {
+			if(baseLayers[key] !== layer && map.hasLayer(baseLayers[key])) {
+				map.removeLayer(baseLayers[key]);
+			}
+		}
+		layer.addTo(map);
+	}
+}
+
+function initLeafletMap(map_canvas_id) {
+	if(map) {
+		map.remove();
+	}
+	baseLayers = {};
+	layerControl = null;
+
+	map = L.map(map_canvas_id, {
+		center: getConfiguredMapCenter(),
+		zoom: getConfiguredMapZoom()
+	});
+
+	var tileConfigs = (Array.isArray(mapsData.tileLayers) && mapsData.tileLayers.length > 0)
+		? mapsData.tileLayers
+		: DEFAULT_TILE_LAYERS;
+
+	var defaultLayer = null;
+	var noneDefault = false;
+	for(var i = 0; i < tileConfigs.length; i++) {
+		var cfg = tileConfigs[i];
+		if(!cfg) { continue; }
+		if(!cfg.url) {
+			if(cfg.name === 'None' && cfg['default']) {
+				noneDefault = true;
+			}
+			continue;
+		}
+		var layerName = cfg.name || ('Layer ' + (i + 1));
+		var tileLayer = L.tileLayer(cfg.url, cfg.options || {});
+		baseLayers[layerName] = tileLayer;
+		if(cfg['default'] || defaultLayer === null) {
+			defaultLayer = tileLayer;
+		}
+	}
+
+	var noneLayer = L.layerGroup();
+	baseLayers['None'] = noneLayer;
+	if(noneDefault || defaultLayer === null) {
+		defaultLayer = noneLayer;
+	}
+	defaultLayer.addTo(map);
+
+	layerControl = L.control.layers(baseLayers, null, layersOptions).addTo(map);
+	placesLayerGroup = L.featureGroup().addTo(map);
+
+	if(Array.isArray(window.qonMapPlugins)) {
+		var pluginCtx = {
+			registerMapBaseLayer: registerMapBaseLayer,
+			baseLayers: baseLayers,
+			layerControl: layerControl,
+			mapsData: mapsData
+		};
+		for(var p = 0; p < window.qonMapPlugins.length; p++) {
+			if(typeof window.qonMapPlugins[p] === 'function') {
+				window.qonMapPlugins[p](map, pluginCtx);
+			}
+		}
+	}
 }
 
 function addColorButton() {
@@ -449,16 +511,32 @@ function addDataSeriesDialog() {
 }
 
 function addElement2Select(select, element) {
+	var opt = document.createElement('option');
 	if(element.div) {
-		select.innerHTML += "<option disabled>"+element.div+"</option>\n";
+		opt.disabled = true;
+		opt.textContent = element.div;
 	}
 	else {
 		//console.log('element', element);
-		select.innerHTML += "<option value='"+element.value+"'"+(element['default']?" selected":"")+
-			" parameterCount='"+element.parameterCount+"' columnNames='"+element.columnNames+"'"+
-			"columnTypes='"+element.columnTypes+"'"+
-			"remarks='"+element.remarks+"'>"+element.name+"</option>\n";
+		opt.value = element.value;
+		if(element['default']) {
+			opt.selected = true;
+		}
+		if(element.parameterCount !== undefined) {
+			opt.setAttribute('parameterCount', element.parameterCount);
+		}
+		if(element.columnNames !== undefined) {
+			opt.setAttribute('columnNames', element.columnNames);
+		}
+		if(element.columnTypes !== undefined) {
+			opt.setAttribute('columnTypes', element.columnTypes);
+		}
+		if(element.remarks !== undefined) {
+			opt.setAttribute('remarks', element.remarks);
+		}
+		opt.textContent = element.name;
 	}
+	select.appendChild(opt);
 }
 
 function removeElement(elem) {
@@ -626,8 +704,18 @@ function loadMap() {
 }
 
 function resetMap() {
-	loadGoogleMaps('map_canvas');
-	gmapsPlaces = {};
+	resetMapData();
+	if(placesLayerGroup) {
+		placesLayerGroup.clearLayers();
+	}
+	mapPlaces = {};
+	if(map) {
+		map.setView(getConfiguredMapCenter(), getConfiguredMapZoom());
+		map.invalidateSize();
+	}
+	else {
+		initLeafletMap('map_canvas');
+	}
 	document.getElementById('btn-loaddata').disabled = true;
 	document.getElementById('btn-resetdata').disabled = true;
 }
@@ -681,8 +769,7 @@ qonAjax({
 	success: function(data) {
 		mapsData = JSON.parse(data);
 		//console.log('loaded maps.json', mapsData);
-		loadGmapsJs(mapsData);
-		var sources = mapsData.maps;
+		var sources = mapsData.maps || [];
 		//console.log('sources', sources,'mapsData.showOptionsIfUnique',mapsData.showOptionsIfUnique);
 		var select = document.getElementById('mapUrl');
 
@@ -691,15 +778,22 @@ qonAjax({
 				{
 					"value": sources[i].url,
 					"name": sources[i].name,
+					"default": sources[i]['default'],
 				});
 		}
 		if(! mapsData.geomIdColumns) {
 			mapsData.geomIdColumns = ["GEOM_ID"];
 		}
+		initLeafletMap('map_canvas');
+		if(mapsData.showOptionsIfUnique===false && sources.length==1) {
+			document.getElementById('mapbox').style.display = 'none';
+			loadMap();
+		}
 		ajaxCallsOnLoadRelation();
 	},
 	error: function(xhr, textStatus, errorThrown) {
 		console.warn('Error: maps.json', xhr, textStatus, errorThrown);
+		initLeafletMap('map_canvas');
 	}
 });
 }
@@ -734,24 +828,6 @@ function findArrayMatchUpper(array1, array2) {
 	return null;
 }
 
-function loadGmapsJs(mapsData) {
-	console.log('loadGmapsJs, key=',mapsData.gmapsKey);
-	var script = document.createElement('script');
-	var keyStr = mapsData.gmapsKey?'key='+mapsData.gmapsKey+'&':'';
-	script.src = '//maps.googleapis.com/maps/api/js?'+keyStr+'callback=loadGoogleMapsDefaultOnInit';
-	script.onload = function () {
-		if(mapsData.showOptionsIfUnique===false && mapsData.maps.length==1) {
-			document.getElementById('mapbox').style.display = 'none';
-			// http://stackoverflow.com/a/8678038/616413
-			google.maps.event.addListenerOnce(map, 'idle', function(){
-				//loaded fully
-				loadMap();
-			});
-		}
-	}
-	document.head.appendChild(script);
-}
-
 function updateFragment() { // updateState() ?
 	var state = byId('dataUrl').value + '/' + byId('dataColumn').value + getParameters(); // + "|";
 	var categorical = byId('isCategoricalData').checked;
@@ -770,7 +846,7 @@ function onLoadUpdateUiComponents() {
 	var hash = getLocationHash();
 	if(hash.length<2) { return }
 	var idx = hash.indexOf('?');
-	if(idx<0) { idx = hash.lenght; }
+	if(idx<0) { idx = hash.length; }
 	var id = hash.substring(1, idx);
 	var partz = id.split('/');
 	if(! partz[0]) { return; }
@@ -801,7 +877,6 @@ document.addEventListener('DOMContentLoaded', function() {
 	//alert("Ready!");
 	changeColor('colorFromRGB', 'colorFrom');
 	changeColor('colorToRGB', 'colorTo');
-	//loadGoogleMaps('map_canvas');
 	ajaxCallsOnLoad();
 }, false);
 

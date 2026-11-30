@@ -50,3 +50,25 @@ input[type=button] {
 	font-weight: bold;
 	margin: 1px;
 }
+
+#map_canvas {
+	z-index: 1;
+	font-size: inherit;
+}
+
+#map_canvas .leaflet-control-container,
+#map_canvas .leaflet-popup-pane {
+	font-size: 0.75rem;
+}
+
+#map_canvas input {
+	width: auto;
+}
+
+#place_info, #category_info, #messages, #position {
+	z-index: 10;
+}
+
+.dialog {
+	z-index: 100;
+}
