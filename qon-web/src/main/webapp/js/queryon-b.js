@@ -555,10 +555,9 @@ function getColumnNamesFromColgroup(containerId) {
 }
 
 function getColumnNames(containerId) {
-	var cols = null;
 	var relation = getCurrentRelation('objects');
 	
-	cols = getColumnsFromRelation(relation);
+	var cols = getColumnsFromRelation(relation);
 	// remove _STYLE...
 	cols = removeHtmlxSpecialCols(cols);
 	//if(pivotQueryActive()) {

@@ -165,7 +165,6 @@ function getRowDimValues(table, rowN) {
 	var keys = [];
 	var keysRowIndex = -1;
 	var keysValues = {};
-	var rowCount = -1;
 	for(let i=0;i<table.children.length;i++) {
 		let row = table.children[i];
 		if(row.getAttribute("measuresrow") && !row.getAttribute("colname")) { continue; }
@@ -181,7 +180,7 @@ function getRowDimValues(table, rowN) {
 		}
 	}
 	//console.log("keys=", keys, "keysRowIndex=", keysRowIndex);
-	rowCount = keys.length;
+	var rowCount = keys.length;
 	
 	let firstDataRow = table.children[keysRowIndex+1];
 	var keysMaxColIndex = -1;

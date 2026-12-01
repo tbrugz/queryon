@@ -108,7 +108,7 @@
         <version>1.15.1</version>
         <configuration>
           <workingDirectory>src/main/frontend</workingDirectory>
-          <nodeVersion>v22.12.0</nodeVersion>
+          <nodeVersion>v22.23.5</nodeVersion>
           <skip>${skip.frontend}</skip>
         </configuration>
         <executions>
