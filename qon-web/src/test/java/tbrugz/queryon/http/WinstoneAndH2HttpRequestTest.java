@@ -1627,6 +1627,19 @@ public class WinstoneAndH2HttpRequestTest {
 	}
 
 	@Test
+	public void oplotchartHtml() throws IOException {
+		String content = getContentFromUrl(qonUrl+"/oplotchart.html");
+		Assert.assertFalse("oplotchart.html should not load nvd3 js", content.contains("nvd3.min.js"));
+		Assert.assertFalse("oplotchart.html should not load nvd3 css", content.contains("nv.d3.min.css"));
+		Assert.assertTrue("oplotchart.html should load local oplot js", content.contains("js/vendor/oplot.min.js"));
+		Assert.assertTrue("oplotchart.html should load charts-oplot.js", content.contains("js/charts-oplot.js"));
+		String js = getContentFromUrl(qonUrl+"/js/vendor/oplot.min.js");
+		Assert.assertTrue("oplot.min.js should be served", js.contains("Plot"));
+		String chartJs = getContentFromUrl(qonUrl+"/js/charts-oplot.js");
+		Assert.assertTrue("charts-oplot.js should be served", chartJs.contains("runOPlot"));
+	}
+
+	@Test
 	public void swaggerGsonParse() throws IOException, ParserConfigurationException, SAXException {
 		String jsonStr = getContentFromUrl(qonUrl+"/swagger");
 		//System.out.println(jsonStr);

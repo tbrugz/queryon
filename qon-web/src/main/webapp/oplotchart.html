@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<title>QueryOn - Observable Plot charts</title>
+	<link href="css/queryon.css" rel="stylesheet">
+	<link href="css/qon-components.css" rel="stylesheet">
+	<link href="css/charts.css" rel="stylesheet">
+	<link rel="stylesheet" href="css/vendor/font-awesome/css/font-awesome.min.css">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="description" content="">
+	<meta name="author" content="">
+	<link rel="icon" type="image/png" href="favicon.png" />
+	<script src="js/vendor/oplot.min.js"></script>
+	<script src="js/charts-oplot.js"></script>
+	<script src="js/qon-base.js"></script>
+	<script src="js/qon-util.js"></script>
+	<script src="js/queryon-b.js"></script>
+	<script src="js/queryon-b2.js"></script>
+	<script src="js/vendor/typeahead.min.js"></script>
+	<script src="js/filter.js"></script>
+	<script src="js/models.js"></script>
+	<script src="js/menu.js"></script>
+	<script src="js/auth.js"></script>
+	<script src="js/xtra.js"></script>
+	<style type="text/css">
+#logo {
+	padding: 2px 5px 3px 5px;
+	font-weight: bolder;
+	background-color: #555;
+	margin: 3px 3px 3px 5px;
+}
+#container2 {
+	padding: 5px 7px 5px 5px;
+}
+#chartcontainer {
+	width: 100%;
+	height: 500px;
+}
+#chartcontainer figure {
+	margin: 0;
+}
+#chartcontainer > figure > svg,
+#chartcontainer > svg {
+	display: block;
+}
+#chartcontainer figure div svg {
+	border: 0;
+	background-color: transparent;
+}
+	</style>
+</head>
+<body onload="onLoad();">
+	<div id="nav" class="navbar">
+		<span id="logo" title="QueryOn + Observable Plot">QOn +
+			<span style="color: #9dc3e6;">O</span><span style="color: #ff9f43;">Plot</span>
+		</span>
+
+		<label style="display: none">
+			<select id="model" onchange="onModelChanged();"></select>
+		</label>
+
+		<label>
+			<select id="objects" onchange="onQueryChangedClean();onQueryChanged();updateState();"></select>
+		</label>
+
+		<span id="navbar-prop">
+			<span id="parameters"></span>
+			<span id="filters"></span>
+			<input type="button" value="+ filter" onclick="addFilterDialog();"/>
+			<label id="columns-label">columns: <input type="text" id="columns" onchange="onNavElementChanged();"/></label>
+			<label id="x-axis-label">x-axis: <input type="text" id="x-axis" onchange="onNavElementChanged();" class="onecol"/></label>
+			<label id="order-label">order: <input type="text" name="order" id="order" onchange="onNavElementChanged();" class="onecol"/></label>
+			<label id="chart-type-label">type:
+				<select id="chart-type" onchange="onNavElementChanged();">
+					<option value="line">line</option>
+					<option value="area">area</option>
+					<option value="bar">bar</option>
+					<option value="dot">dot</option>
+				</select>
+			</label>
+			<input type="button" id="go-button" class="mainaction" value="go!" onclick="doRunOPlot();"/>
+			<span id="download-link" style="display: none;"></span>
+		</span>
+
+		<span id="authinfo">
+			<span id="username"></span>
+			<span id="authaction"></span>
+		</span>
+
+		<div id="messages"></div>
+	</div>
+
+	<div class="container" id="container2">
+		<div class="container" id="chartcontainer">
+		</div>
+	</div>
+
+	<div id="dialog-container">
+		<div id="dialog">
+		</div>
+	</div>
+
+<script>
+var updateUI = function() {}
+
+var updateFromFilters = function() {
+	updateState();
+	makeHrefs();
+}
+
+var doRunOPlot = function() {
+	var url = getQueryUrl('objects');
+	var columns = document.getElementById('columns').value.split(',');
+	var xaxis = document.getElementById('x-axis').value.trim();
+	var chartType = document.getElementById('chart-type').value;
+	document.getElementById('chartcontainer').innerHTML = '';
+	var dl = byId('download-link');
+	dl.innerHTML = '';
+	dl.style.display = 'none';
+	closeMessages('messages');
+	btnActionStart('go-button');
+	console.log('doRunOPlot: url=', url, ' ; cols=', columns, ' ; x-axis=', xaxis, ' ; type=', chartType);
+	runOPlot(url, columns, xaxis, chartType, 'chartcontainer',
+		function() {
+			btnActionStop('go-button');
+			addDownloadLink();
+		},
+		function(error) {
+			console.log('error', error);
+			showErrorMessages('messages', error && error.responseText ? error.responseText : error);
+			btnActionStop('go-button');
+		}
+	);
+}
+
+function updateState() {
+	var select = document.getElementById('objects');
+	var id = select.options[select.selectedIndex].value;
+	var columns = document.getElementById('columns').value;
+	var order = document.getElementById('order').value;
+	var xAxis = document.getElementById('x-axis').value;
+	var chartType = document.getElementById('chart-type').value;
+	var state = id + getParameters() + "|" + columns + "|" + xAxis + "|" + order
+		+ (chartType && chartType !== 'line' ? "|" + chartType : "");
+	history.replaceState(null, null, "#" + state);
+}
+
+function updateSelectedQueryState() {
+	var bigParts = updateSelectedQueryStateParameters();
+	document.getElementById('columns').value = bigParts ? bigParts[1] || '' : '';
+	document.getElementById('x-axis').value = bigParts ? bigParts[2] || '' : '';
+	document.getElementById('order').value = bigParts ? bigParts[3] || '' : '';
+	var chartTypeEl = document.getElementById('chart-type');
+	var chartType = (bigParts && bigParts[4]) ? bigParts[4] : 'line';
+	if (chartTypeEl) {
+		chartTypeEl.value = chartType;
+		if (!chartTypeEl.value) {
+			chartTypeEl.value = 'line';
+		}
+	}
+}
+
+function onNavElementChanged() {
+	updateState();
+	makeHrefs();
+}
+
+var addDownloadLink = function() {
+	var svg = document.querySelector('#chartcontainer > figure > svg, #chartcontainer > svg');
+	var div = document.getElementById('download-link');
+	div.innerHTML = '';
+	if (!svg) {
+		div.style.display = 'none';
+		return;
+	}
+	var link = svgDownloadLink(svg);
+	var span = document.createElement('span');
+	span.innerHTML = link;
+	div.appendChild(span);
+	div.style.display = 'inline';
+}
+
+function onModelChanged() {
+	byId('objects').innerHTML = defaultNullObjectOption;
+	loadQueries(getCurrentModelId());
+}
+
+function loadModelsContentCallback() {
+	if (modelsInfo) {
+		loadSelect(modelsInfo, 'model');
+	}
+	if (modelsInfo.length > 1) {
+		byId('model').parentNode.style.display = 'inline-block';
+	}
+
+	loadQueries(getCurrentModelId());
+}
+
+var onLoad = function() {
+	loadModels();
+	loadAuthInfo();
+}
+</script>
+</body>
+</html>

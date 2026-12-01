@@ -75,7 +75,8 @@ function qonContextPath() {
 /*
  * Minimal replacement for the subset of jQuery.ajax() used by QueryOn pages.
  * opts: url, type|method (default GET), data (object: form-encoded; string: sent as is),
- *       dataType ('json' parses the response; anything else returns text), success, error
+ *       dataType ('json' sets Accept: application/json and parses the response; anything else returns text),
+ *       headers (optional map of request headers), success, error
  * Callbacks: success(data, textStatus, xhr), error(xhr, textStatus, errorThrown).
  * Returns an object with chainable done(fn)/fail(fn), which receive the same arguments.
  */
@@ -109,6 +110,15 @@ function qonAjax(opts) {
 
 	var xhr = new XMLHttpRequest();
 	xhr.open(method, url, true);
+	if(opts.dataType == 'json') {
+		xhr.setRequestHeader('Accept', 'application/json');
+	}
+	if(opts.headers) {
+		var hKeys = Object.keys(opts.headers);
+		for(var hi=0;hi<hKeys.length;hi++) {
+			xhr.setRequestHeader(hKeys[hi], opts.headers[hKeys[hi]]);
+		}
+	}
 	if(body!=null) {
 		xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8');
 	}

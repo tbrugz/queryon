@@ -11,6 +11,7 @@ const html = require('eslint-plugin-html');
 const qonVendorGlobals = {
 	d3: 'readonly',
 	nv: 'readonly',
+	Plot: 'readonly',
 	ace: 'readonly',
 	sigma: 'readonly',
 	Prism: 'readonly',
@@ -49,7 +50,7 @@ const qonAppGlobals = Object.fromEntries(
 		'qonAppContext', 'qonContextPath', 'queryOnUrl', 'refreshAuthInfo',
 		'relationHasGrantOfType', 'relationHasGrantOfTypeAnyColumn', 'relationsHash',
 		'removeAllFilters', 'removeHtmlxSpecialCols', 'removeMarker', 'removeParameter',
-		'resetColors', 'runD3', 'runNvD3', 'safeTags', 'saveBlob', 'setCookie', 'setDisplayNone',
+		'resetColors', 'runD3', 'runNvD3', 'runOPlot', 'safeTags', 'saveBlob', 'setCookie', 'setDisplayNone',
 		'setParameters', 'setParametersValues', 'setSelectMultiOptions', 'settings',
 		'showDialogMessage', 'showErrorMessages', 'showInfoMessages', 'showWarnMessages',
 		'statusGetRawWarnings', 'statusGetWarnings', 'statusWarnings2Text', 'svgDownloadLink',
