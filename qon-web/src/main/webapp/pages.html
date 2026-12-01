@@ -212,7 +212,7 @@ function removePage(id, path) {
 		var request = new XMLHttpRequest();
 		request.open("DELETE", loadUrl, true);
 		request.onload = function(oEvent) {
-			var msg = null;
+			var msg;
 			if (request.status >= 200 && request.status < 300) {
 				msg = "Resource "+path+" deleted";
 				var page = byId("p"+id);
@@ -328,7 +328,7 @@ function doConfirmUpload() {
 	//btnActionStart('btnUpdate');
 	request.onload = function(oEvent) {
 		var req = oEvent.target
-		var msg = null;
+		var msg;
 		if (request.status >= 200 && request.status < 300) {
 			var pkvals = req.getResponseHeader('X-Relation-UK-Values');
 			msg = "Uploaded! [id = "+(pkvals?pkvals.trim():fd.get('v:ID'))+"]";

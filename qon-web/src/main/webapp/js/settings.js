@@ -30,7 +30,7 @@ function getSetting(key) {
 
 function getModelSetting(prefix, suffix, modelId) {
 	var value = null;
-	var key = null;
+	var key;
 	if(modelId) {
 		key = prefix + '@' + modelId + '.' + suffix;
 		value = settings[key];

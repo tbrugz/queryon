@@ -51,7 +51,7 @@ function createPopupBelow(id, btn, content) {
 		return;
 	}
 	
-	var btnId = null;
+	var btnId;
 	if(! (btn instanceof Node)) {
 		btnId = btn;
 		btn = byId(btn);

@@ -330,7 +330,7 @@
 		var rsLimit = parseInt(request.getResponseHeader('X-ResultSet-Limit'));
 		var rownum = getRowCount('content');
 		var offset = document.getElementById('offset').value;
-		var prevOffset = -1, nextOffset = -1;
+		var prevOffset, nextOffset;
 		offset = offset ? parseInt(offset) : 0;
 		//console.log('relationType',relationType,'limit',rsLimit,'rownum',rownum,'offset',offset);
 		var limOffNav = document.getElementById('limoff-nav');
@@ -806,7 +806,7 @@
 				//showRunStatusInfo(containerId, 'status-container', startTimeMilis, completedTimeMilis);
 
 				var content = document.getElementById('content');
-				var row = null;
+				var row;
 				if(rownum!=null) { //update
 					row = content.querySelectorAll('tr')[rownum];
 					//update row values
