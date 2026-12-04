@@ -11,6 +11,8 @@
 		<mkdir dir="${download.dir}/maps"/>
 		<get src="https://raw.githubusercontent.com/johan/world.geo.json/refs/heads/master/countries.geo.json"
 			dest="${download.dir}/maps" verbose="true" skipexisting="true"/>
+		<get src="https://raw.githubusercontent.com/tbrugz/geodata-br/refs/heads/master/geojson/geojs-43-mun.json"
+			dest="${download.dir}/maps" verbose="true" skipexisting="true"/>
 		<!--echo message="downloaded countries.geo.json" level="info"/-->
 
 		<copy todir="${webapp.dir}/geojson/vendor">
@@ -23,6 +25,8 @@
 		<get src="https://ourworldindata.org/grapher/gdp-per-capita-maddison-project-database.csv?v=1&amp;csvType=filtered&amp;useColumnShortNames=true"
 			dest="${download.dir}/data" verbose="true" skipexisting="true"/>
 		<!--echo message="downloaded dp-per-capita-maddison-project-database.csv" level="info"/-->
+		<get src="https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2026/estimativa_dou_2026.xlsx"
+			dest="${download.dir}/data" verbose="true" skipexisting="true"/>
 
 		<copy todir="${target.dir}/data">
 			<fileset dir="${download.dir}/data" includes="**/*"/>

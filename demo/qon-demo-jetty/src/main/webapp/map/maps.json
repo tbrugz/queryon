@@ -1,10 +1,11 @@
 {
 	"maps": [
-		{ "id":"world", "name": "World Map", "url": "../geojson/vendor/countries.geo.json", "default": true }
+		{ "id":"world", "name": "World Map", "url": "../geojson/vendor/countries.geo.json", "default": true },
+		{ "id":"brazil-rs", "name": "BR: Rio Grande do Sul", "url": "../geojson/vendor/geojs-43-mun.json" }
 	],
 	"mapcenter": [-16, -48],
 	"showOptionsIfUnique": false,
-	"geomIdColumns": ["CODE"],
+	"geomIdColumns": ["CODE", "CD_MUNICIPIO_IBGE"],
 	"gmapsKey": "change it",
 	"showGeomIdAsValueColumn": true,
 	"showNonNumericColumnAsValueColumn": true
