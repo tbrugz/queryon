@@ -248,14 +248,14 @@
 	</filter-mapping>
 	-->
 
-	<filter>
+	<!--
+	manage & plugin actions are always sent with 'Cache-Control: private, no-cache'
+	status objects (relation.json, table.json, ...) also, when shiro is enabled
+	when shiro is enabled & data depends on user permissions, consider setting 'cache-private' to 'true'
+	-->
+	<!--<filter>
 		<filter-name>CacheControlFilter</filter-name>
-		<filter-class>tbrugz.queryon.cache.CacheControlFilter</filter-class>
-		<!--
-		manage & plugin actions are always sent with 'Cache-Control: private, no-cache'
-		status objects (relation.json, table.json, ...) also, when shiro is enabled
-		when shiro is enabled & data depends on user permissions, consider setting 'cache-private' to 'true'
-		-->
+		<filter-class>tbrugz.queryon.cache.CacheControlFilter</filter-class>-->
 		<!--
 		<init-param>
 			<param-name>cache-max-age</param-name>
@@ -266,12 +266,12 @@
 			<param-value>false</param-value>
 		</init-param>
 		-->
-	</filter>
+	<!--</filter>-->
 
-	<filter-mapping>
+	<!--<filter-mapping>
 		<filter-name>CacheControlFilter</filter-name>
 		<servlet-name>QueryOn</servlet-name>
-	</filter-mapping>
+	</filter-mapping>-->
 
 	<!--
 	<filter>

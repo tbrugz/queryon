@@ -171,6 +171,26 @@
 			<version>${slf4j.version}</version>
 			<scope>runtime</scope>
 		</dependency>
+		<dependency>
+			<groupId>org.apache.logging.log4j</groupId>
+			<artifactId>log4j-to-slf4j</artifactId>
+			<version>${log4j2.version}</version>
+			<scope>runtime</scope>
+		</dependency>
+
+		<!-- data load: xls(x) -->
+		<dependency>
+			<groupId>org.bitbucket.tbrugz</groupId>
+			<artifactId>sqldump-poi</artifactId>
+			<version>${sqldump.version}</version>
+			<scope>runtime</scope>
+			<exclusions>
+				<exclusion>
+					<groupId>commons-logging</groupId>
+					<artifactId>commons-logging</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
 		
 		<!-- 1.6.1 -->
 		<dependency>
