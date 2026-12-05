@@ -675,12 +675,37 @@ public class QueryOn extends AbstractHttpServlet {
 		
 		//xSetRequestUtf8 = Utils.getPropBool(prop, PROP_X_REQUEST_UTF8, xSetRequestUtf8);
 		
-		defaultLimit = Utils.getPropInt(prop, QueryOn.PROP_DEFAULT_LIMIT);
-		maxLimit = Utils.getPropInt(prop, QueryOn.PROP_MAX_LIMIT, RequestSpec.DEFAULT_LIMIT);
+		initLimitsFromProperties(dsutils);
 		
 		SQLUtils.setProperties(prop);
 		
 		ShiroUtils.init(prop);
+	}
+
+	void initLimitsFromProperties(DumpSyntaxUtils dsutils) {
+		defaultLimit = Utils.getPropInt(prop, QueryOn.PROP_DEFAULT_LIMIT);
+		int configuredMaxLimit = Utils.getPropInt(prop, QueryOn.PROP_MAX_LIMIT, RequestSpec.DEFAULT_LIMIT);
+		maxLimit = resolveMaxLimit(defaultLimit, configuredMaxLimit, QueryOn.PROP_DEFAULT_LIMIT, QueryOn.PROP_MAX_LIMIT);
+		if(maxLimit != configuredMaxLimit) {
+			prop.setProperty(QueryOn.PROP_MAX_LIMIT, String.valueOf(maxLimit));
+		}
+
+		if(dsutils!=null) {
+			for(String syntaxId: dsutils.getSyntaxIds()) {
+				resolveAndUpdateSyntaxMaxLimit(syntaxId);
+			}
+		}
+	}
+
+	void resolveAndUpdateSyntaxMaxLimit(String syntaxId) {
+		String syntaxDefaultProp = QueryOn.PROP_DEFAULT_LIMIT+"."+syntaxId;
+		String syntaxMaxProp = QueryOn.PROP_MAX_LIMIT+"."+syntaxId;
+		Integer syntaxDefaultLimit = Utils.getPropInt(prop, syntaxDefaultProp, defaultLimit);
+		int configuredSyntaxMaxLimit = Utils.getPropInt(prop, syntaxMaxProp, maxLimit);
+		int resolvedSyntaxMaxLimit = resolveMaxLimit(syntaxDefaultLimit, configuredSyntaxMaxLimit, syntaxDefaultProp, syntaxMaxProp);
+		if(resolvedSyntaxMaxLimit != configuredSyntaxMaxLimit) {
+			prop.setProperty(syntaxMaxProp, String.valueOf(resolvedSyntaxMaxLimit));
+		}
 	}
 	
 	boolean grabModel(Map<String, SchemaModel> models, String id) {
@@ -1692,8 +1717,9 @@ public class QueryOn extends AbstractHttpServlet {
 		preprocessParameters(reqspec, relation, pk);
 		//XXX if pivotquery, use other limit - standard limit should be used after - with LimitOffsetStrategy.RESULTSET_CONTROL
 		// add reqspec.isPivotQuery()
-		Integer syntaxDefaultLimit = Utils.getPropInt(prop, PROP_DEFAULT_LIMIT+"."+reqspec.outputSyntax.getSyntaxId(), defaultLimit);
-		Integer syntaxMaxLimit = Utils.getPropInt(prop, PROP_MAX_LIMIT+"."+reqspec.outputSyntax.getSyntaxId(), maxLimit);
+		String syntaxId = reqspec.outputSyntax.getSyntaxId();
+		Integer syntaxDefaultLimit = Utils.getPropInt(prop, PROP_DEFAULT_LIMIT+"."+syntaxId, defaultLimit);
+		Integer syntaxMaxLimit = Utils.getPropInt(prop, PROP_MAX_LIMIT+"."+syntaxId, maxLimit);
 		//log.debug("doSelect: ["+reqspec.outputSyntax.getSyntaxId()+"] syntaxDefaultLimit="+syntaxDefaultLimit+" ; syntaxMaxLimit="+syntaxMaxLimit);
 		sql = getSelectQuery(relation, reqspec, pk, loStrategy, getUsername(currentUser), syntaxDefaultLimit, syntaxMaxLimit, resp, isStrictMode());
 		finalSql = sql.getFinalSql();
@@ -3636,6 +3662,14 @@ public class QueryOn extends AbstractHttpServlet {
 		return String.valueOf(currentUser.getPrincipal());
 	}
 	
+	static int resolveMaxLimit(Integer defaultLimit, int maxLimit, String defaultProp, String maxProp) {
+		if(defaultLimit!=null && defaultLimit > maxLimit) {
+			log.warn(defaultProp+" ("+defaultLimit+") > "+maxProp+" ("+maxLimit+"): setting "+maxProp+" to "+defaultLimit);
+			return defaultLimit;
+		}
+		return maxLimit;
+	}
+
 	int getLimit(Integer requestSpecLimit) {
 		return getLimit(requestSpecLimit, defaultLimit, maxLimit);
 	}

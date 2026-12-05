@@ -14,15 +14,16 @@ import tbrugz.sqldump.datadump.DumpSyntaxRegistry;
 import tbrugz.sqldump.util.Utils;
 
 public class DumpSyntaxUtils {
+
 	static Log log = LogFactory.getLog(DumpSyntaxUtils.class);
 	
 	final Map<String, DumpSyntax> syntaxesByFormat = new HashMap<String, DumpSyntax>();
 	final Map<String, DumpSyntax> syntaxesByFileExtension = new HashMap<String, DumpSyntax>();
 	final Map<String, DumpSyntax> syntaxesByMimeType = new HashMap<String, DumpSyntax>();
 	
-	public final Set<String> syntaxIds = new TreeSet<String>();
-	public final Set<String> syntaxExtensions = new TreeSet<String>();
-	public final Set<String> syntaxMimeTypes = new TreeSet<String>();
+	final Set<String> syntaxIds = new TreeSet<String>();
+	final Set<String> syntaxExtensions = new TreeSet<String>();
+	final Set<String> syntaxMimeTypes = new TreeSet<String>();
 
 	public DumpSyntaxUtils(Properties prop) {
 		int dscount = 0;
@@ -90,6 +91,14 @@ public class DumpSyntaxUtils {
 
 	public Map<String, DumpSyntax> getSyntaxesByFormat() {
 		return syntaxesByFormat;
+	}
+
+	public Set<String> getSyntaxIds() {
+		return syntaxIds;
+	}
+
+	public Set<String> getSyntaxExtensions() {
+		return syntaxExtensions;
 	}
 
 }

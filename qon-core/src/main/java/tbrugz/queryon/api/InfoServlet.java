@@ -318,7 +318,7 @@ public class InfoServlet extends AbstractHttpServlet {
 		if(dsutils!=null) {
 			//if(i>0) { out.write(",\n"); }
 			//out.write(sqd.get("syntax.fileextensions") + ": " + gson.toJson( dsutils.syntaxExtensions ) );
-			ret.put("syntax.fileextensions", dsutils.syntaxExtensions);
+			ret.put("syntax.fileextensions", dsutils.getSyntaxExtensions());
 			i++;
 		}
 		
