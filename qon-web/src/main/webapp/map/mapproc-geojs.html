@@ -833,7 +833,7 @@ qonAjax({
 		if(matches==0) {
 			console.warn("No matches found, match columns: "+mapsData.geomIdColumns);
 			//showErrorMessages('databox', "No matches found, match columns: "+mapsData.geomIdColumns);
-			errorMessage("No query has matching column [match columns: "+mapsData.geomIdColumns+"]");
+			errorMessage("No query has matching column [match columns: "+mapsData.geomIdColumns+"]", "databox");
 		}
 		refreshDataUrlColumns();
 		onLoadUpdateUiComponents();
@@ -844,8 +844,8 @@ qonAjax({
 });
 }
 
-function errorMessage(message) {
-	var m = byId('databox');
+function errorMessage(message, elementId) {
+	var m = byId(elementId);
 	var level = 'error';
 	//---
 	m.innerHTML = message;
@@ -887,6 +887,8 @@ qonAjax({
 	},
 	error: function(xhr, textStatus, errorThrown) {
 		console.warn('Error: maps.json', xhr, textStatus, errorThrown);
+		errorMessage("Error loading maps.json", "mapbox");
+		byId('databox').style.display='none';
 		initLeafletMap('map_canvas');
 	}
 });
