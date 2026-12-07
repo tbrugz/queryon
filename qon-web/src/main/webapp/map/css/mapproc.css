@@ -147,3 +147,9 @@ hr {
 	max-height: 30em;
 	overflow-y: scroll;
 }
+
+.error {
+	background-color: #faa;
+	color: #000;
+	margin-top: 3px;
+}

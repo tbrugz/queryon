@@ -547,6 +547,10 @@ function removeElement(elem) {
 
 function refreshDataUrlColumns() {
 	var sel = document.getElementById('dataUrl');
+	if(! sel) {
+		console.warn('dataUrl not available');
+		return;
+	}
 	var selOption = sel.options[sel.selectedIndex];
 	if(! selOption) { return; }
 	var dataRemarks = document.getElementById('dataRemarks');
@@ -752,6 +756,8 @@ qonAjax({
 		}
 		if(matches==0) {
 			console.warn("No matches found, match columns: "+mapsData.geomIdColumns);
+			//showErrorMessages('databox', "No matches found, match columns: "+mapsData.geomIdColumns);
+			errorMessage("No query has matching column [match columns: "+mapsData.geomIdColumns+"]");
 		}
 		refreshDataUrlColumns();
 		onLoadUpdateUiComponents();
@@ -761,6 +767,18 @@ qonAjax({
 	}
 });
 }
+
+function errorMessage(message) {
+	var m = byId('databox');
+	var level = 'error';
+	//---
+	m.innerHTML = message;
+	if(m.classList) {
+		m.classList.remove('info', 'warn', 'error');
+		m.classList.add(level);
+	}
+};
+
 
 function ajaxCallsOnLoad() {
 qonAjax({
@@ -885,7 +903,7 @@ document.addEventListener('DOMContentLoaded', function() {
 <body>
 
 <div class="boxsmall logo">
-	<span id="logo">Q<span style="color: #ff8a47;">On</span> + MapProc<sup style="color: #fa0; font-size: 10pt;">beta!</sup></span>
+	<span id="logo">Q<span style="color: #ff8a47;">On</span> + MapProc<!--<sup style="color: #fa0; font-size: 10pt;">beta!</sup>--></span>
 </div>
 
 <div id="form">
@@ -902,7 +920,7 @@ Map<span id="mapbox2">:
 
 <form id="theform" action="proc/">
 
-<div class="boxsmall">
+<div class="boxsmall" id="databox">
 Data:
 <select name="dataUrl" id="dataUrl" onchange="onDataUrlChange()" style="width: 10em;">
 </select>
