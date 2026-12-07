@@ -261,6 +261,7 @@ function createCatElements() {
 
 		//catInt.setAttribute('onclick', 'showCategoryInfo("'+id+'", null, "'+catData[id].description+'")'); //catData[id].description
 		catInt.setAttribute('onclick', 'showCategoryInfo("'+id+'")');
+		catInt.setAttribute('ondblclick', 'showCategoryInfo("'+id+'");toggleSelectCategories("'+id+'")');
 		if(ncats <= 25) {
 			catInt.innerHTML = '#'+id;
 			//XXX category text color should constrast with background (black/white)

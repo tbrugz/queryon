@@ -522,6 +522,17 @@ function showCategoryInfo(id) {
 	}
 }
 
+function toggleSelectCategories(id) {
+	if(global_selectCatIdElements>0) {
+		//console.log("toggleSelectCategories:all: ",id);
+		selectFromAllCategories(id);
+	}
+	else {
+		//console.log("toggleSelectCategories:one: ",id);
+		selectFromCategory(id);
+	}
+}
+
 function closeCatInfo() {
 	document.getElementById('category_info').style.display='none';
 	document.getElementById('map_canvas').style.bottom = 0;
