@@ -47,21 +47,29 @@ var DEFAULT_TILE_LAYERS = [
 
 function loadNakedMap(map_canvas_id, mapUrl) {
 	//var dataPlaces = mapUrl;
-	console.log("loadNakedMap:: mapUrl=",mapUrl);
+	console.log("loadNakedMap: mapUrl=",mapUrl);
 	qonAjax({
 		url: mapUrl,
 		dataType: 'text',
 		success: function(data) {
-			//okNumber++;
 			//XXX search all features of Polygon type?
-			data = JSON.parse(data);
-			places = data.features;
-			loadNakedMapCallback(map_canvas_id, data);
-			//if(okNumber==3) { doIt(); }
-
-			//addMapMouseListeners(map, document.getElementById('position'));
+			try {
+				data = JSON.parse(data);
+				places = data.features;
+				loadNakedMapCallback(map_canvas_id, data);
+				byId('btn-loadmap').disabled = true;
+				byId('btn-loaddata').disabled = false;
+				byId('btn-resetdata').disabled = false;
+				byId('messages').style.display = 'none';
+			} catch (e) {
+				console.error("Error loading map", mapUrl, "; error =", e);
+				errorMessage("Error loading map "+mapUrl, "messages");
+			}
 		},
-		error: function() { alert("error Places ["+mapUrl+"]"); }
+		error: function() {
+			console.error("Error loading map", mapUrl);
+			errorMessage("Error loading map "+mapUrl, "messages");
+		}
 	});
 	//.error()
 }
@@ -841,9 +849,11 @@ function isCategoricalDataChanged() {
 
 function loadMap() {
 	var mapUrl = document.getElementById('mapUrl');
+	if(mapUrl.selectedIndex < 0) { return; }
+	//byId('btn-loadmap').disabled = true;
 	loadNakedMap('map_canvas', mapUrl.options[mapUrl.selectedIndex].value);
-	document.getElementById('btn-loaddata').disabled = false;
-	document.getElementById('btn-resetdata').disabled = false;
+	//document.getElementById('btn-loaddata').disabled = false;
+	//document.getElementById('btn-resetdata').disabled = false;
 }
 
 function resetMap() {
@@ -859,8 +869,10 @@ function resetMap() {
 	else {
 		initLeafletMap('map_canvas');
 	}
-	document.getElementById('btn-loaddata').disabled = true;
-	document.getElementById('btn-resetdata').disabled = true;
+	byId('btn-loadmap').disabled = false;
+	byId('btn-loaddata').disabled = true;
+	byId('btn-resetdata').disabled = true;
+	byId('messages').style.display = 'none';
 }
 
 function ajaxCallsOnLoadRelation() {
@@ -921,6 +933,7 @@ function errorMessage(message, elementId) {
 		m.classList.remove('info', 'warn', 'error');
 		m.classList.add(level);
 	}
+	m.style.display = 'block';
 };
 
 
@@ -996,7 +1009,7 @@ function findArrayMatchUpper(array1, array2) {
 }
 
 function updateFragment() { // updateState() ?
-	if(isInitializing) { return; }
+	if(isInitializing || !byId('dataUrl')) { return; }
 	var state = byId('dataUrl').value + '/' + byId('dataColumn').value + getParameters(); // + "|";
 	var categorical = byId('isCategoricalData').checked;
 	state += "?iscategorical=" + categorical;
@@ -1104,13 +1117,16 @@ document.addEventListener('DOMContentLoaded', function() {
 Map<span id="mapbox2">:
 <select name="mapUrl" id="mapUrl" onchange="onUiComponentChange()" style="width: 10em;">
 </select><br/></span>
-<input value="Load" type="button" style="width: auto;"
+<input id="btn-loadmap" value="Load Map" type="button" style="width: auto;" class="mainaction"
 	onclick="loadMap();">
 <input value="Reset" type="button" style="width: auto;"
 	onclick="resetMap();">
 </div>
 
 <form id="theform" action="proc/">
+
+<div class="boxsmall" id="messages" style="display: none">
+</div>
 
 <div class="boxsmall" id="databox">
 Data:
@@ -1199,11 +1215,11 @@ Remove not found? <input type="checkbox" class="smaller" name="removeIfNotFound"
 
 <div id="map_canvas" class="canvas" style="position: absolute; top: 0; bottom: 0; left: 16em; right: 0; border: 1px solid black;"></div>
 
-<div id="position" style=""></div>
+<div id="position"></div>
 
 <div id="categories_canvas" class="canvas" style="position: absolute; top: 0; bottom: 0; width: 4em; right: 0; border: 1px solid black; z-index: 2; display: none;"></div>
 
-<div id="messages" style="position: absolute; bottom: 8px; left: 16.3em; border: 1px solid black; display: none;"></div>
+<!--<div id="messages" style="position: absolute; bottom: 8px; left: 16.3em; border: 1px solid black; display: none;"></div>-->
 
 <div id="map_location" style="width: 800px; height: 60px; border: 1px solid black; background-color: #ddd; display: none;"></div>
 
