@@ -252,6 +252,7 @@ function createCatElements() {
 		cat.setAttribute('class', 'category');
 		cat.setAttribute('style', 'height: '+catheight+'%;');
 		cat.setAttribute('description', catData[id].description);
+		cat.setAttribute('title', catData[id].description);
 		var catInt = document.createElement('div');
 		catInt.setAttribute('class', 'categoryInternal');
 		catInt.setAttribute('style', 'background-color: #'+catData[id].color+
