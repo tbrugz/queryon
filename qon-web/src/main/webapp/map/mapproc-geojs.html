@@ -1140,7 +1140,7 @@ Data:
 Column:
 <select name="dataColumn" id="dataColumn" onchange="dataColumnChanged()" style="width: 10em;">
 </select>
-<label>
+<label title="Treat each distinct column value as its own discrete category instead of grouping numeric values into scale intervals (automatically enabled for non-numeric data).">
 	<input type="checkbox" name="isCategoricalData" id="isCategoricalData" style="width:inherit;" onchange="isCategoricalDataChanged();"/>
 	Categorical Data?
 </label>
@@ -1174,7 +1174,7 @@ Scale:
 	<option value="LOG">LOG</option>
 	<option value="QUANTILE" selected>QUANTILE</option>
 </select><br/>
-<label>
+<label title="Exclude data rows whose geometry ID is not present on the loaded map before computing category limits (min/max/quantiles), so unmatched records do not skew the color scale.">
 <input type="checkbox" class="smaller" name="genCatLimitsFromExistingPlacemarks" id="genCatLimitsFromExistingPlacemarks" value="1" checked onchange="onUiComponentChange()"/>
 Normalize Limits?
 </label>
