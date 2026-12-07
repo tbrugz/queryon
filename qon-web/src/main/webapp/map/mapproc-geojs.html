@@ -26,6 +26,9 @@ var map;
 var placesLayerGroup = null;
 var baseLayers = {};
 var layerControl = null;
+var hasFragmentView = false;
+var initialLocationHash = '';
+var isInitializing = true;
 var mapCenter = [-16, -48];
 var defaultZoom = 5;
 var mapsData = {}; //loaded from maps.json
@@ -132,9 +135,14 @@ function loadNakedMapCallback(map_canvas_id, geoJsonData) {
 	}
 	placesLayerGroup.addLayer(geoJsonLayer);
 
-	var bounds = placesLayerGroup.getBounds();
-	if(bounds.isValid()) {
-		map.fitBounds(bounds);
+	if(hasFragmentView) {
+		hasFragmentView = false;
+	}
+	else {
+		var bounds = placesLayerGroup.getBounds();
+		if(bounds.isValid()) {
+			map.fitBounds(bounds);
+		}
 	}
 
 	if(countError>0) {
@@ -409,6 +417,50 @@ function getConfiguredMapZoom() {
 	return defaultZoom;
 }
 
+function parseCenterFromFragment(hash) {
+	var centerParam = getParameterByName('center', hash);
+	if(!centerParam) { return null; }
+	var parts = centerParam.split(',');
+	if(parts.length !== 2) { return null; }
+	var lat = parseFloat(parts[0]);
+	var lng = parseFloat(parts[1]);
+	if(!isFinite(lat) || !isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+		return null;
+	}
+	return [lat, lng];
+}
+
+function parseZoomFromFragment(hash) {
+	var zoomParam = getParameterByName('zoom', hash);
+	if(!zoomParam) { return null; }
+	var z = parseFloat(zoomParam);
+	if(!isFinite(z) || z < 0 || z > 23) {
+		return null;
+	}
+	return z;
+}
+
+function getSelectedMapIdOrUrl() {
+	var sel = byId('mapUrl');
+	if(!sel || sel.selectedIndex < 0) { return ''; }
+	var opt = sel.options[sel.selectedIndex];
+	return opt.getAttribute('mapId') || opt.value || '';
+}
+
+function selectMapOptionFromFragment(hash) {
+	var mapParam = getParameterByName('map', hash);
+	var sel = byId('mapUrl');
+	if(!mapParam || !sel) { return false; }
+	for(var i = 0; i < sel.options.length; i++) {
+		var opt = sel.options[i];
+		if(opt.getAttribute('mapId') === mapParam || opt.value === mapParam || opt.textContent === mapParam) {
+			sel.selectedIndex = i;
+			return true;
+		}
+	}
+	return false;
+}
+
 function registerMapBaseLayer(name, layer, setActive) {
 	baseLayers[name] = layer;
 	if(layerControl) {
@@ -431,9 +483,13 @@ function initLeafletMap(map_canvas_id) {
 	baseLayers = {};
 	layerControl = null;
 
+	var fragCenter = isInitializing ? parseCenterFromFragment(initialLocationHash) : null;
+	var fragZoom = isInitializing ? parseZoomFromFragment(initialLocationHash) : null;
+	hasFragmentView = Boolean(fragCenter || fragZoom !== null);
+
 	map = L.map(map_canvas_id, {
-		center: getConfiguredMapCenter(),
-		zoom: getConfiguredMapZoom()
+		center: fragCenter || getConfiguredMapCenter(),
+		zoom: fragZoom !== null ? fragZoom : getConfiguredMapZoom()
 	});
 
 	var tileConfigs = (Array.isArray(mapsData.tileLayers) && mapsData.tileLayers.length > 0)
@@ -468,6 +524,10 @@ function initLeafletMap(map_canvas_id) {
 
 	layerControl = L.control.layers(baseLayers, null, layersOptions).addTo(map);
 	placesLayerGroup = L.featureGroup().addTo(map);
+
+	map.on('moveend', function() {
+		updateFragment();
+	});
 
 	if(Array.isArray(window.qonMapPlugins)) {
 		var pluginCtx = {
@@ -593,6 +653,9 @@ function addElement2Select(select, element) {
 		opt.value = element.value;
 		if(element['default']) {
 			opt.selected = true;
+		}
+		if(element.mapId !== undefined) {
+			opt.setAttribute('mapId', element.mapId);
 		}
 		if(element.parameterCount !== undefined) {
 			opt.setAttribute('parameterCount', element.parameterCount);
@@ -836,10 +899,15 @@ qonAjax({
 			errorMessage("No query has matching column [match columns: "+mapsData.geomIdColumns+"]", "databox");
 		}
 		refreshDataUrlColumns();
-		onLoadUpdateUiComponents();
+		onLoadUpdateUiComponents(initialLocationHash);
+		isInitializing = false;
+		if(initialLocationHash.length >= 2) {
+			updateFragment();
+		}
 	},
 	error: function(xhr, textStatus, errorThrown) {
 		console.log('Error: relation.json', xhr, textStatus, errorThrown);
+		isInitializing = false;
 	}
 });
 }
@@ -870,11 +938,13 @@ qonAjax({
 		for(var i=0;i<sources.length;i++) {
 			addElement2Select(select,
 				{
+					"mapId": sources[i].id,
 					"value": sources[i].url,
 					"name": sources[i].name,
 					"default": sources[i]['default'],
 				});
 		}
+		selectMapOptionFromFragment(initialLocationHash);
 		if(! mapsData.geomIdColumns) {
 			mapsData.geomIdColumns = ["GEOM_ID"];
 		}
@@ -890,6 +960,7 @@ qonAjax({
 		errorMessage("Error loading maps.json", "mapbox");
 		byId('databox').style.display='none';
 		initLeafletMap('map_canvas');
+		isInitializing = false;
 	}
 });
 }
@@ -925,6 +996,7 @@ function findArrayMatchUpper(array1, array2) {
 }
 
 function updateFragment() { // updateState() ?
+	if(isInitializing) { return; }
 	var state = byId('dataUrl').value + '/' + byId('dataColumn').value + getParameters(); // + "|";
 	var categorical = byId('isCategoricalData').checked;
 	state += "?iscategorical=" + categorical;
@@ -934,6 +1006,15 @@ function updateFragment() { // updateState() ?
 		state += "&normalize="+byId('genCatLimitsFromExistingPlacemarks').checked;
 	}
 	state += "&colors="+getColorsArray();
+	var mapId = getSelectedMapIdOrUrl();
+	if(mapId) {
+		state += "&map=" + encodeURIComponent(mapId);
+	}
+	if(map) {
+		var center = map.getCenter();
+		state += "&center=" + center.lat.toFixed(5) + "," + center.lng.toFixed(5);
+		state += "&zoom=" + map.getZoom();
+	}
 	//console.log("updateFragment", state);
 	history.replaceState(null, null, "#"+state);
 }
@@ -959,17 +1040,15 @@ function selectOptionIfPresent(selectEl, value) {
 	return false;
 }
 
-function onLoadUpdateUiComponents() {
-	var hash = getLocationHash();
+function onLoadUpdateUiComponents(hash) {
+	if(!hash) { hash = getLocationHash(); }
 	if(hash.length<2) { return; }
 	var idx = hash.indexOf('?');
 	if(idx<0) { idx = hash.length; }
 	var id = hash.substring(1, idx);
 	var partz = id.split('/');
 	var dataUrlVal = partz[0] ? safeDecodeUriPart(partz[0]) : '';
-	if(! dataUrlVal) { return; }
-	var dataUrlMatched = selectOptionIfPresent(byId('dataUrl'), dataUrlVal);
-	if(dataUrlMatched) {
+	if(dataUrlVal && selectOptionIfPresent(byId('dataUrl'), dataUrlVal)) {
 		refreshDataUrlColumns();
 		if(partz[1]) {
 			selectOptionIfPresent(byId('dataColumn'), safeDecodeUriPart(partz[1]));
@@ -1001,14 +1080,11 @@ function onLoadUpdateUiComponents() {
 	if(colorsParam) {
 		applyColorsFromFragment(colorsParam);
 	}
-
-	if(dataUrlMatched) {
-		updateFragment();
-	}
 }
 
 document.addEventListener('DOMContentLoaded', function() {
 	//alert("Ready!");
+	initialLocationHash = getLocationHash();
 	changeColor('colorFromRGB', 'colorFrom');
 	changeColor('colorToRGB', 'colorTo');
 	ajaxCallsOnLoad();
@@ -1026,7 +1102,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 <div class="boxsmall" id="mapbox">
 Map<span id="mapbox2">:
-<select name="mapUrl" id="mapUrl" style="width: 10em;">
+<select name="mapUrl" id="mapUrl" onchange="onUiComponentChange()" style="width: 10em;">
 </select><br/></span>
 <input value="Load" type="button" style="width: auto;"
 	onclick="loadMap();">
