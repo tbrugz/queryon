@@ -1011,22 +1011,30 @@ function findArrayMatchUpper(array1, array2) {
 function updateFragment() { // updateState() ?
 	if(isInitializing || !byId('dataUrl')) { return; }
 	var state = byId('dataUrl').value + '/' + byId('dataColumn').value + getParameters(); // + "|";
+	var qparams = [];
 	var categorical = byId('isCategoricalData').checked;
-	state += "?iscategorical=" + categorical;
-	if(!categorical) {
-		state += "&cats="+byId('numOfCategories').value;
-		state += "&scale="+byId('scaleType').value;
-		state += "&normalize="+byId('genCatLimitsFromExistingPlacemarks').checked;
+	if(categorical) {
+		qparams.push("iscategorical=true");
 	}
-	state += "&colors="+getColorsArray();
+	else {
+		qparams.push("cats=" + byId('numOfCategories').value);
+		qparams.push("scale=" + byId('scaleType').value);
+		if(!byId('genCatLimitsFromExistingPlacemarks').checked) {
+			qparams.push("normalize=false");
+		}
+	}
+	qparams.push("colors=" + getColorsArray());
 	var mapId = getSelectedMapIdOrUrl();
 	if(mapId) {
-		state += "&map=" + encodeURIComponent(mapId);
+		qparams.push("map=" + encodeURIComponent(mapId));
 	}
 	if(map) {
 		var center = map.getCenter();
-		state += "&center=" + center.lat.toFixed(5) + "," + center.lng.toFixed(5);
-		state += "&zoom=" + map.getZoom();
+		qparams.push("center=" + center.lat.toFixed(5) + "," + center.lng.toFixed(5));
+		qparams.push("zoom=" + map.getZoom());
+	}
+	if(qparams.length > 0) {
+		state += "?" + qparams.join("&");
 	}
 	//console.log("updateFragment", state);
 	history.replaceState(null, null, "#"+state);
@@ -1072,21 +1080,15 @@ function onLoadUpdateUiComponents(hash) {
 		}
 	}
 
-	var isCatParam = getParameterByName('iscategorical', hash);
-	var categorical = isCatParam === 'true';
-	if(isCatParam) {
-		byId('isCategoricalData').checked = categorical;
-		updateCategoricalUi();
-	}
+	var categorical = getParameterByName('iscategorical', hash) === 'true';
+	byId('isCategoricalData').checked = categorical;
+	updateCategoricalUi();
 	if(!categorical) {
 		var cats = getParameterByName('cats', hash);
 		if(cats) { selectOptionIfPresent(byId('numOfCategories'), cats); }
 		var scale = getParameterByName('scale', hash);
 		if(scale) { selectOptionIfPresent(byId('scaleType'), scale); }
-		var normalize = getParameterByName('normalize', hash);
-		if(normalize) {
-			byId('genCatLimitsFromExistingPlacemarks').checked = normalize !== 'false';
-		}
+		byId('genCatLimitsFromExistingPlacemarks').checked = getParameterByName('normalize', hash) !== 'false';
 	}
 
 	var colorsParam = getParameterByName('colors', hash);
