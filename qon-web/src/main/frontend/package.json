@@ -25,6 +25,7 @@
     "font-awesome": "^4.7.0",
     "graphiql": "3.9.0",
     "leaflet": "^1.9.4",
+    "leaflet.gridlayer.googlemutant": "^0.16.0",
     "marked": "^18.2.1",
     "nvd3": "^1.8.6",
     "prismjs": "^1.30.0",

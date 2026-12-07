@@ -174,6 +174,20 @@ export default [
 		},
 	},
 
+	// Map Leaflet plugins (classic scripts using global `L`)
+	{
+		files: ['src/main/webapp/map/js/mapproc-gmaps-plugin.js'],
+		...js.configs.recommended,
+		languageOptions: {
+			ecmaVersion: 2022,
+			sourceType: 'script',
+			globals: {
+				...globals.browser,
+				L: 'readonly',
+			},
+		},
+	},
+
 	// Map page globals (Leaflet, Google Maps, jscolor, map/js/mapproc*.js)
 	{
 		files: ['src/main/webapp/map/**/*.html'],
