@@ -484,19 +484,90 @@ function initLeafletMap(map_canvas_id) {
 	}
 }
 
+function addColorInput(rgbHex) {
+	var cont = document.getElementById('xtraColorsContainer');
+	var span = document.createElement('span');
+	span.setAttribute('style','display: inline-block');
+	span.appendChild(document.createTextNode('Color: '));
+	var input = document.createElement('input');
+	input.type = 'text';
+	input.className = 'color small';
+	input.setAttribute('onchange', 'onUiComponentChange()');
+	if(rgbHex) {
+		input.value = rgbHex;
+	}
+	var removeBtn = document.createElement('input');
+	removeBtn.type = 'button';
+	removeBtn.value = '-';
+	removeBtn.className = 'symbol';
+	removeBtn.setAttribute('onclick', 'this.parentElement.parentElement.removeChild(this.parentElement);onUiComponentChange();');
+	span.appendChild(input);
+	span.appendChild(removeBtn);
+	cont.appendChild(span);
+	jscolor.bind();
+	if(rgbHex) {
+		setColorInputRgb(input, rgbHex);
+	}
+	return input;
+}
+
 function addColorButton() {
 	/*<div id="xtraColorsContainer">
 	</div>
 	<input type="button" value="+" onclick="addColorButton" style="width: 2em;"><br/>
 	Color Min: <input type="text" class="color small" id="colorFromRGB" name="colorFromRGB" value="FFFF00" onchange="changeColor('colorFromRGB', 'colorFrom')"/> <input type="hidden" id="colorFrom" name="colorFrom"/><br/>*/
-	var cont = document.getElementById('xtraColorsContainer');
-	//console.log(cont);
-	var span = document.createElement('span');
-	span.setAttribute('style','display: inline-block');
-	span.innerHTML += 'Color: <input type="text" class="color small" onchange="onUiComponentChange()"/><input type="button" value="-" onclick="this.parentElement.parentElement.removeChild(this.parentElement);" class="symbol">';
-	cont.appendChild(span);
-	jscolor.bind();
+	addColorInput();
 	updateFragment();
+}
+
+function kmlColor2rgbColor(color) {
+	if(!color) { return null; }
+	color = color.trim();
+	var rgb = null;
+	if(/^[0-9A-Fa-f]{8}$/.test(color)) {
+		rgb = color.substring(6, 8) + color.substring(4, 6) + color.substring(2, 4);
+	}
+	else if(/^[0-9A-Fa-f]{6}$/.test(color)) {
+		rgb = color;
+	}
+	return rgb ? rgb.toUpperCase() : null;
+}
+
+function setColorInputRgb(input, rgbHex) {
+	if(!input || !rgbHex) { return; }
+	if(input.color && typeof input.color.fromString === 'function') {
+		input.color.fromString(rgbHex);
+	}
+	else {
+		input.value = rgbHex;
+		input.style.backgroundColor = '#' + rgbHex;
+	}
+}
+
+function applyColorsFromFragment(colorsParam) {
+	if(!colorsParam) { return; }
+	var rawColors = colorsParam.split(',');
+	var rgbColors = [];
+	for(var i = 0; i < rawColors.length; i++) {
+		var rgb = kmlColor2rgbColor(rawColors[i]);
+		if(rgb) {
+			rgbColors.push(rgb);
+		}
+	}
+	if(rgbColors.length < 2) { return; }
+
+	var cFrom = byId('colorFromRGB');
+	var cTo = byId('colorToRGB');
+	setColorInputRgb(cFrom, rgbColors[0]);
+	setColorInputRgb(cTo, rgbColors[rgbColors.length - 1]);
+	changeColor('colorFromRGB', 'colorFrom');
+	changeColor('colorToRGB', 'colorTo');
+
+	var xtracol = byId('xtraColorsContainer');
+	xtracol.innerHTML = '';
+	for(var j = rgbColors.length - 2; j >= 1; j--) {
+		addColorInput(rgbColors[j]);
+	}
 }
 
 function addDataSeriesDialog() {
@@ -686,7 +757,7 @@ function onUiComponentChange() {
 
 /* -------------- end queryon functions -------------- */
 
-function isCategoricalDataChanged() {
+function updateCategoricalUi() {
 	// XXX enable/disable "createCategoriesFromDataSeries"
 	if(document.getElementById('isCategoricalData').checked) {
 		document.getElementById('categoriesGenComp').style.display = 'none';
@@ -698,6 +769,10 @@ function isCategoricalDataChanged() {
 		document.getElementById('categoriesCounterContainer').style.display = 'none';
 		//document.getElementById('shouldCreateCategoriesFromDataSeries').disabled = false;
 	}
+}
+
+function isCategoricalDataChanged() {
+	updateCategoricalUi();
 	updateFragment();
 }
 
@@ -861,35 +936,73 @@ function updateFragment() { // updateState() ?
 	history.replaceState(null, null, "#"+state);
 }
 
+function safeDecodeUriPart(value) {
+	try {
+		return decodeURIComponent(value);
+	}
+	catch(err) {
+		console.warn('Invalid URI component:', value, err);
+		return value;
+	}
+}
+
+function selectOptionIfPresent(selectEl, value) {
+	if(!selectEl || !value) { return false; }
+	for(var i = 0; i < selectEl.options.length; i++) {
+		if(selectEl.options[i].value === value) {
+			selectEl.selectedIndex = i;
+			return true;
+		}
+	}
+	return false;
+}
+
 function onLoadUpdateUiComponents() {
 	var hash = getLocationHash();
-	if(hash.length<2) { return }
+	if(hash.length<2) { return; }
 	var idx = hash.indexOf('?');
 	if(idx<0) { idx = hash.length; }
 	var id = hash.substring(1, idx);
 	var partz = id.split('/');
-	if(! partz[0]) { return; }
-	byId('dataUrl').value = partz[0];
-	onDataUrlChange();
-	if(! partz[1]) { return; }
-	byId('dataColumn').value = partz[1];
-
-	// parameters...
-	var params = partz.slice(2);
-	setParametersValues(params);
-
-	var categorical = getParameterByName('iscategorical', hash)=='true';
-	byId('isCategoricalData').checked = categorical;
-	isCategoricalDataChanged();
-	if(!categorical) {
-		var cats = getParameterByName('cats', hash);
-		if(cats) { byId('numOfCategories').value = cats };
-		var scale = getParameterByName('scale', hash);
-		if(scale) { byId('scaleType').value = scale; }
-		byId('genCatLimitsFromExistingPlacemarks').checked = getParameterByName('normalize', hash)!='false';
+	var dataUrlVal = partz[0] ? safeDecodeUriPart(partz[0]) : '';
+	if(! dataUrlVal) { return; }
+	var dataUrlMatched = selectOptionIfPresent(byId('dataUrl'), dataUrlVal);
+	if(dataUrlMatched) {
+		refreshDataUrlColumns();
+		if(partz[1]) {
+			selectOptionIfPresent(byId('dataColumn'), safeDecodeUriPart(partz[1]));
+		}
+		if(partz.length > 2) {
+			var params = partz.slice(2).map(safeDecodeUriPart);
+			setParametersValues(params);
+		}
 	}
 
-	// TODO colors...
+	var isCatParam = getParameterByName('iscategorical', hash);
+	var categorical = isCatParam === 'true';
+	if(isCatParam) {
+		byId('isCategoricalData').checked = categorical;
+		updateCategoricalUi();
+	}
+	if(!categorical) {
+		var cats = getParameterByName('cats', hash);
+		if(cats) { selectOptionIfPresent(byId('numOfCategories'), cats); }
+		var scale = getParameterByName('scale', hash);
+		if(scale) { selectOptionIfPresent(byId('scaleType'), scale); }
+		var normalize = getParameterByName('normalize', hash);
+		if(normalize) {
+			byId('genCatLimitsFromExistingPlacemarks').checked = normalize !== 'false';
+		}
+	}
+
+	var colorsParam = getParameterByName('colors', hash);
+	if(colorsParam) {
+		applyColorsFromFragment(colorsParam);
+	}
+
+	if(dataUrlMatched) {
+		updateFragment();
+	}
 }
 
 document.addEventListener('DOMContentLoaded', function() {
